@@ -336,8 +336,26 @@ body {
 
 /* Footer */
 .footer {
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-size: 9px;
   color: var(--text-muted);
   padding-top: 4px;
+}
+
+.footer-reset-btn {
+  background: transparent;
+  border: 1px solid rgba(110, 231, 183, 0.25);
+  color: var(--text-secondary);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.footer-reset-btn:hover {
+  background: rgba(52, 211, 153, 0.15);
+  color: var(--mint-100);
 }

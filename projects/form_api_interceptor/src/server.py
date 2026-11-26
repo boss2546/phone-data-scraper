@@ -20,7 +20,11 @@ EXPORTS_DIR = BASE_DIR / "data" / "exports"
 CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-from src.generator import generate_python_requests_script, generate_playwright_script
+from src.generator import (
+    generate_python_requests_script,
+    generate_playwright_script,
+    generate_batch_csv_script,
+)
 
 class WebhookHandler(BaseHTTPRequestHandler):
     def _set_cors_headers(self, status=200):
@@ -64,8 +68,8 @@ class WebhookHandler(BaseHTTPRequestHandler):
                 with open(json_path, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2, ensure_ascii=False)
 
-                # 2. เจนสคริปต์ Python Direct API อัตโนมัติ
-                api_script = generate_python_requests_script(data, 0)
+                # 2. เจนสคริปต์ Python Direct API อัตโนมัติ (เลือก FORM/POST API อัตโนมัติ)
+                api_script = generate_python_requests_script(data)
                 api_path = EXPORTS_DIR / f"{session_id}_direct_api.py"
                 with open(api_path, "w", encoding="utf-8") as f:
                     f.write(api_script)
@@ -78,6 +82,13 @@ class WebhookHandler(BaseHTTPRequestHandler):
                     f.write(browser_script)
                 os.chmod(browser_path, 0o755)
 
+                # 4. เจนสคริปต์ Batch CSV Importer อัตโนมัติ
+                batch_script = generate_batch_csv_script(data)
+                batch_path = EXPORTS_DIR / f"{session_id}_batch_importer.py"
+                with open(batch_path, "w", encoding="utf-8") as f:
+                    f.write(batch_script)
+                os.chmod(batch_path, 0o755)
+
                 fields_count = len(data.get("formFields", []))
                 api_count = len(data.get("apiCalls", []))
 
@@ -88,6 +99,7 @@ class WebhookHandler(BaseHTTPRequestHandler):
                 print(f"💾 ไฟล์ข้อมูลดิบ: {json_path.relative_to(BASE_DIR)}")
                 print(f"🐍 สคริปต์ Python API: {api_path.relative_to(BASE_DIR)}")
                 print(f"🎭 สคริปต์ Playwright: {browser_path.relative_to(BASE_DIR)}")
+                print(f"📊 สคริปต์ Batch CSV: {batch_path.relative_to(BASE_DIR)}")
                 print("=" * 65)
 
                 self._set_cors_headers(200)
@@ -96,7 +108,8 @@ class WebhookHandler(BaseHTTPRequestHandler):
                     "session_id": session_id,
                     "json_file": str(json_path),
                     "api_script": str(api_path),
-                    "browser_script": str(browser_path)
+                    "browser_script": str(browser_path),
+                    "batch_script": str(batch_path)
                 }
                 self.wfile.write(json.dumps(resp).encode("utf-8"))
             except Exception as e:

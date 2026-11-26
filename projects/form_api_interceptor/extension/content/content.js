@@ -1,45 +1,93 @@
 // content/content.js
-// Runs in ISOLATED world
-// Coordinates DOM Form tracking, collects API events from MAIN world, and manages on-page UI
+// Runs in ISOLATED world across top frame & all iframes
+// Coordinates DOM Form tracking (incl. React/MUI/contenteditable), forwards API events to Background SW, and handles Auto-Fill & Replay.
 
 (function() {
+  const IS_TOP_FRAME = (function() {
+    try { return window.self === window.top; } catch (_) { return false; }
+  })();
+
   let isRecording = false;
-  let recordedFieldsMap = new Map(); // selector -> field info
+  let recordedFieldsMap = new Map();
   let recordedSubmitButton = null;
-  let floatingBadge = null;
   let lastFormInteractionTime = 0;
   let lastSubmitClickTime = 0;
+  let formSyncTimer = null;
+  let contextInvalidated = false;
 
-  // Initialize state
-  chrome.storage.local.get(['isRecording', 'activeSession'], (res) => {
-    isRecording = !!res.isRecording;
-    if (isRecording) {
-      if (res.activeSession && Array.isArray(res.activeSession.formFields)) {
+  function safeSendMessage(payload, callback) {
+    if (contextInvalidated || !chrome.runtime || !chrome.runtime.id) {
+      contextInvalidated = true;
+      return;
+    }
+    try {
+      chrome.runtime.sendMessage(payload, (response) => {
+        if (chrome.runtime.lastError) {
+          const msg = chrome.runtime.lastError.message || '';
+          if (msg.includes('Extension context invalidated')) {
+            contextInvalidated = true;
+          }
+          if (callback) callback(null);
+          return;
+        }
+        if (callback) callback(response);
+      });
+    } catch (err) {
+      if (String(err).includes('invalidated')) {
+        contextInvalidated = true;
+      }
+      if (callback) callback(null);
+    }
+  }
+
+  // Initialize state safely
+  try {
+    chrome.storage.local.get(['isRecording', 'activeSession'], (res) => {
+      if (chrome.runtime.lastError) return;
+      isRecording = !!res.isRecording;
+      if (isRecording && res.activeSession && Array.isArray(res.activeSession.formFields)) {
         res.activeSession.formFields.forEach(f => {
-          recordedFieldsMap.set(f.selector || f.id || f.name, f);
+          if (!f.pageUrl || f.pageUrl === window.location.href) {
+            recordedFieldsMap.set(f.selector || f.id || f.name, f);
+          }
         });
       }
-      showFloatingBadge();
-    }
-  });
+    });
+  } catch (_) {}
 
-  // Listen for background state changes
+  // Listen for background state changes & actions
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'RECORDING_STATE_CHANGED') {
-      isRecording = message.isRecording;
+      isRecording = !!message.isRecording;
       if (isRecording) {
         recordedFieldsMap.clear();
         recordedSubmitButton = null;
-        showFloatingBadge();
-      } else {
-        hideFloatingBadge();
       }
-      sendResponse({ success: true });
-    } else if (message.type === 'ACTION_AUTO_FILL') {
+      if (IS_TOP_FRAME) sendResponse({ success: true });
+      return IS_TOP_FRAME;
+    }
+
+    if (message.type === 'ACTION_AUTO_FILL') {
       const result = executeAutoFill(message.fields, message.autoSubmit, message.submitSelector);
-      sendResponse(result);
-    } else if (message.type === 'ACTION_REPLAY_API') {
-      // Replay API directly inside the authenticated web page context!
+      if (IS_TOP_FRAME) {
+        if (result.filledCount > 0) {
+          sendResponse(result);
+          return true;
+        }
+        // Delay slightly when top frame matched 0 elements so any matching iframe can answer first
+        setTimeout(() => sendResponse(result), 70);
+        return true;
+      }
+      if (result.filledCount > 0) {
+        // Yield briefly so top frame wins response race when both frames match
+        setTimeout(() => sendResponse(result), 25);
+        return true;
+      }
+      return false;
+    }
+
+    if (message.type === 'ACTION_REPLAY_API') {
+      if (!IS_TOP_FRAME) return false;
       (async () => {
         try {
           const opts = {
@@ -68,8 +116,11 @@
           sendResponse({ success: false, error: err.message });
         }
       })();
-      return true; // Keep sendResponse open for async
-    } else if (message.type === 'GET_PAGE_SUMMARY') {
+      return true;
+    }
+
+    if (message.type === 'GET_PAGE_SUMMARY') {
+      if (!IS_TOP_FRAME) return false;
       sendResponse({
         url: window.location.href,
         title: document.title,
@@ -77,48 +128,50 @@
         fields: Array.from(recordedFieldsMap.values()),
         submitButton: recordedSubmitButton
       });
+      return true;
     }
-    return true;
+
+    return false;
   });
 
   // ==========================================
-  // 1. Selector & XPath Generators
+  // 1. Selector, XPath & Smart Label Helpers
   // ==========================================
   function getUniqueCssSelector(el) {
     if (!(el instanceof Element)) return '';
     if (el.id) {
-      // Escape special characters in ID
-      const safeId = CSS.escape(el.id);
-      return `#${safeId}`;
+      return `#${CSS.escape(el.id)}`;
     }
-
     if (el.name && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) {
       const form = el.closest('form');
       const formSelector = form && form.id ? `#${CSS.escape(form.id)} ` : '';
       return `${formSelector}${el.tagName.toLowerCase()}[name="${CSS.escape(el.name)}"]`;
     }
-
     if (el.getAttribute('data-testid')) {
       return `[data-testid="${CSS.escape(el.getAttribute('data-testid'))}"]`;
     }
+    if (el.getAttribute('aria-label')) {
+      const tag = el.tagName.toLowerCase();
+      return `${tag}[aria-label="${CSS.escape(el.getAttribute('aria-label'))}"]`;
+    }
 
     const path = [];
-    while (el && el.nodeType === Node.ELEMENT_NODE) {
-      let selector = el.nodeName.toLowerCase();
-      if (el.id) {
-        selector = '#' + CSS.escape(el.id);
-        path.unshift(selector);
+    let cur = el;
+    while (cur && cur.nodeType === Node.ELEMENT_NODE) {
+      let selector = cur.nodeName.toLowerCase();
+      if (cur.id) {
+        path.unshift('#' + CSS.escape(cur.id));
         break;
       } else {
-        let sib = el, nth = 1;
+        let sib = cur, nth = 1;
         while ((sib = sib.previousElementSibling)) {
           if (sib.nodeName.toLowerCase() === selector) nth++;
         }
         if (nth !== 1) selector += `:nth-of-type(${nth})`;
       }
       path.unshift(selector);
-      el = el.parentNode;
-      if (path.length > 5) break; // Limit depth for readability
+      cur = cur.parentNode;
+      if (path.length > 5) break;
     }
     return path.join(' > ');
   }
@@ -129,19 +182,17 @@
     if (el.name) return `//${el.tagName.toLowerCase()}[@name="${el.name}"]`;
 
     const parts = [];
-    while (el && el.nodeType === 1) {
+    let cur = el;
+    while (cur && cur.nodeType === 1) {
       let count = 0;
-      let sibling = el.previousSibling;
+      let sibling = cur.previousSibling;
       while (sibling) {
-        if (sibling.nodeType === 1 && sibling.tagName === el.tagName) {
-          count++;
-        }
+        if (sibling.nodeType === 1 && sibling.tagName === cur.tagName) count++;
         sibling = sibling.previousSibling;
       }
-      const tagName = el.tagName.toLowerCase();
-      const pathIndex = count > 0 ? `[${count + 1}]` : '[1]';
-      parts.unshift(tagName + pathIndex);
-      el = el.parentNode;
+      const tagName = cur.tagName.toLowerCase();
+      parts.unshift(tagName + (count > 0 ? `[${count + 1}]` : '[1]'));
+      cur = cur.parentNode;
       if (parts.length > 6) break;
     }
     return '/' + parts.join('/');
@@ -149,55 +200,119 @@
 
   function findAssociatedLabel(el) {
     if (!el) return '';
-    // 1. label[for="id"]
+    // 1. Standard label[for="id"]
     if (el.id) {
-      const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
-      if (label && label.innerText.trim()) return label.innerText.trim();
+      try {
+        const label = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        if (label && label.textContent.trim()) return label.textContent.trim();
+      } catch (_) {}
     }
-    // 2. Closest parent <label>
+    // 2. aria-labelledby
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      const ref = document.getElementById(labelledBy.split(/\s+/)[0]);
+      if (ref && ref.textContent.trim()) return ref.textContent.trim();
+    }
+    // 3. Parent <label>
     const parentLabel = el.closest('label');
-    if (parentLabel && parentLabel.innerText.trim()) {
-      return parentLabel.innerText.trim().replace(el.value || '', '').trim();
+    if (parentLabel && parentLabel.textContent.trim()) {
+      return parentLabel.textContent.trim().replace(el.value || '', '').trim();
     }
-    // 3. aria-label or placeholder
+    // 4. ARIA label / placeholder / title
     if (el.getAttribute('aria-label')) return el.getAttribute('aria-label').trim();
     if (el.placeholder) return el.placeholder.trim();
     if (el.title) return el.title.trim();
 
-    // 4. Preceding sibling label or span
-    let prev = el.previousElementSibling;
-    if (prev && (prev.tagName === 'LABEL' || prev.tagName === 'SPAN' || prev.tagName === 'DIV')) {
-      const text = prev.innerText.trim();
-      if (text && text.length < 50) return text;
+    // 5. Preceding sibling label/span/div
+    const prev = el.previousElementSibling;
+    if (prev && ['LABEL', 'SPAN', 'DIV', 'P'].includes(prev.tagName)) {
+      const text = (prev.textContent || '').trim();
+      if (text && text.length < 60) return text;
+    }
+
+    // 6. Modern framework container lookup (MUI, AntD, Bootstrap form-group)
+    const wrapper = el.closest('.MuiFormControl-root, .ant-form-item, .form-group, [class*="field"], [class*="input-group"]');
+    if (wrapper) {
+      const lbl = wrapper.querySelector('label, .ant-form-item-label, .form-label');
+      if (lbl && lbl.textContent.trim() && lbl.textContent.trim().length < 60) {
+        return lbl.textContent.trim();
+      }
     }
 
     return el.name || el.id || '';
   }
 
+  function isTrackableEditable(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return true;
+    const ce = el.getAttribute && el.getAttribute('contenteditable');
+    if (ce === 'true' || ce === '' || ce === 'plaintext-only') return true;
+    return false;
+  }
+
   // ==========================================
-  // 2. Form Field Tracking (DOM Events)
+  // 2. Debounced Form Field Tracking
   // ==========================================
+  function scheduleFormSync(immediate = false) {
+    if (!isRecording || recordedFieldsMap.size === 0 && !recordedSubmitButton) return;
+    if (formSyncTimer) {
+      clearTimeout(formSyncTimer);
+      formSyncTimer = null;
+    }
+    const doSync = () => {
+      safeSendMessage({
+        type: 'RECORD_FORM_FIELDS',
+        fields: Array.from(recordedFieldsMap.values()),
+        submitButton: recordedSubmitButton
+      });
+    };
+
+    if (immediate) {
+      doSync();
+    } else {
+      formSyncTimer = setTimeout(doSync, 180);
+    }
+  }
+
   function handleFieldChange(e) {
     if (!isRecording) return;
-    const el = e.target;
-    if (!el || !(el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) {
-      return;
+    let el = e.target;
+    if (!isTrackableEditable(el) && el && typeof el.closest === 'function') {
+      el = el.closest('[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]');
     }
+    if (!el || !isTrackableEditable(el)) return;
 
-    // Skip hidden fields or passwords if not desired (we capture everything for automation)
-    const type = (el.type || el.tagName).toLowerCase();
+    const isContentEditable = !['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName);
+    const type = isContentEditable ? 'contenteditable' : (el.type || el.tagName).toLowerCase();
     const selector = getUniqueCssSelector(el);
     const xpath = getElementXPath(el);
     const label = findAssociatedLabel(el);
 
-    let val = el.value;
-    if (type === 'checkbox') val = el.checked;
-    else if (type === 'radio') {
-      if (!el.checked) return; // Only record selected radio
+    let val;
+    let extra = {};
+    if (isContentEditable) {
+      val = (el.innerText || el.textContent || '').trim();
+    } else if (type === 'checkbox') {
+      val = el.checked;
+    } else if (type === 'radio') {
+      if (!el.checked) return;
       val = el.value || true;
+    } else if (el.tagName === 'SELECT') {
+      if (el.multiple) {
+        val = Array.from(el.selectedOptions).map(o => o.value);
+        extra.selectedText = Array.from(el.selectedOptions).map(o => o.text.trim()).join(', ');
+      } else {
+        val = el.value;
+        const opt = el.options[el.selectedIndex];
+        if (opt) extra.selectedText = opt.text.trim();
+      }
+    } else if (type === 'file' && el.files) {
+      val = Array.from(el.files).map(f => f.name).join(', ');
+    } else {
+      val = el.value;
     }
 
-    const fieldData = {
+    const fieldData = Object.assign({
       tag: el.tagName.toLowerCase(),
       type: type,
       name: el.name || '',
@@ -205,32 +320,61 @@
       label: label,
       selector: selector,
       xpath: xpath,
-      placeholder: el.placeholder || '',
+      placeholder: el.placeholder || el.getAttribute('data-placeholder') || '',
       value: val,
       formId: el.form ? (el.form.id || el.form.name || '') : '',
       pageUrl: window.location.href,
+      isIframe: !IS_TOP_FRAME,
       updatedAt: Date.now()
-    };
+    }, extra);
 
     recordedFieldsMap.set(selector, fieldData);
     lastFormInteractionTime = Date.now();
-    saveCurrentSessionToStorage();
-    updateFloatingBadge();
+    scheduleFormSync(e.type === 'change' || e.type === 'focusout');
   }
 
   document.addEventListener('input', handleFieldChange, true);
   document.addEventListener('change', handleFieldChange, true);
   document.addEventListener('focusout', handleFieldChange, true);
 
+  // Flush any typed fields right before traditional form navigation
+  document.addEventListener('submit', (e) => {
+    if (!isRecording) return;
+    lastSubmitClickTime = Date.now();
+    const form = e.target;
+    if (form && form.tagName === 'FORM') {
+      const submitBtn = form.querySelector('button[type="submit"], input[type="submit"], button:not([type="button"])');
+      if (submitBtn && !recordedSubmitButton) {
+        recordedSubmitButton = {
+          text: (submitBtn.innerText || submitBtn.value || 'Submit').trim().slice(0, 80),
+          selector: getUniqueCssSelector(submitBtn),
+          xpath: getElementXPath(submitBtn),
+          type: 'submit',
+          pageUrl: window.location.href,
+          timestamp: Date.now()
+        };
+      }
+    }
+    scheduleFormSync(true);
+  }, true);
+
+  window.addEventListener('pagehide', () => {
+    if (isRecording && recordedFieldsMap.size > 0) {
+      scheduleFormSync(true);
+    }
+  });
+
   // ==========================================
   // 3. Submit & Button Click Tracking
   // ==========================================
   document.addEventListener('click', (e) => {
+    if (!e.target || typeof e.target.closest !== 'function') return;
+
     const btn = e.target.closest('button, input[type="submit"], [role="button"], a.btn, a.button');
     if (btn) {
       lastSubmitClickTime = Date.now();
       if (!isRecording) return;
-      const text = (btn.innerText || btn.value || '').trim();
+      const text = (btn.innerText || btn.value || btn.getAttribute('aria-label') || '').trim().slice(0, 80);
       const selector = getUniqueCssSelector(btn);
       const xpath = getElementXPath(btn);
 
@@ -239,23 +383,23 @@
         selector: selector,
         xpath: xpath,
         type: btn.type || 'button',
+        pageUrl: window.location.href,
         timestamp: Date.now()
       };
 
-      saveCurrentSessionToStorage();
-      console.log('[FormAPIInterceptor] Submit action detected:', text, selector);
+      scheduleFormSync(true);
     }
   }, true);
 
   // ==========================================
-  // 4. API Calls Interception (Custom Event)
+  // 4. API Calls Interception (Custom Event -> Background SW)
   // ==========================================
   window.addEventListener('__FORM_API_INTERCEPTED__', (event) => {
+    if (contextInvalidated) return;
     try {
       const apiData = JSON.parse(event.detail);
       const now = Date.now();
 
-      // Smart Form-Correlation & Categorization
       const isRecentFormInput = (now - lastFormInteractionTime) < 4500;
       const isRecentSubmitClick = (now - lastSubmitClickTime) < 3500;
       const hasFormElements = recordedFieldsMap.size > 0;
@@ -283,54 +427,42 @@
         }
       }
 
-      console.log(`[FormAPIHarvester:${apiData.category}]`, apiData.method, apiData.url);
+      const clientAuth = apiData.clientAuth || null;
+      delete apiData.clientAuth;
 
-      // Always maintain rolling liveApiBuffer (last 50 calls) for instant inspection
-      chrome.storage.local.get(['liveApiBuffer', 'activeSession'], (res) => {
-        const liveBuffer = Array.isArray(res.liveApiBuffer) ? res.liveApiBuffer : [];
-        liveBuffer.unshift(apiData);
-        if (liveBuffer.length > 60) liveBuffer.length = 60;
-
-        const storageUpdates = { liveApiBuffer: liveBuffer };
-
-        // If recording is active, append to activeSession
-        if (isRecording && res.activeSession) {
-          const session = res.activeSession;
-          if (!Array.isArray(session.apiCalls)) session.apiCalls = [];
-          session.apiCalls.push(apiData);
-          session.formFields = Array.from(recordedFieldsMap.values());
-          if (apiData.clientAuth && Object.keys(apiData.clientAuth).length > 0) {
-            session.clientAuth = Object.assign(session.clientAuth || {}, apiData.clientAuth);
-          }
-          storageUpdates.activeSession = session;
-        }
-
-        chrome.storage.local.set(storageUpdates, () => {
-          if (isRecording) updateFloatingBadge();
-        });
+      safeSendMessage({
+        type: 'RECORD_API_EVENT',
+        apiData: apiData,
+        clientAuth: clientAuth,
+        formFields: isRecording && recordedFieldsMap.size > 0 ? Array.from(recordedFieldsMap.values()) : null
       });
     } catch (err) {
-      console.warn('[FormAPIInterceptor] Error receiving API event:', err);
+      console.warn('[FormAPIInterceptor] Error forwarding API event:', err);
     }
   });
 
-  // Sync to storage
-  function saveCurrentSessionToStorage() {
-    chrome.storage.local.get(['activeSession'], (res) => {
-      if (!res.activeSession) return;
-      const session = res.activeSession;
-      session.formFields = Array.from(recordedFieldsMap.values());
-      session.submitButton = recordedSubmitButton;
-      chrome.storage.local.set({ activeSession: session });
-    });
+  // ==========================================
+  // 5. React/Vue/Angular-Safe Auto-Fill Engine
+  // ==========================================
+  function setNativeInputValue(el, value) {
+    try {
+      const proto = el.tagName === 'TEXTAREA'
+        ? window.HTMLTextAreaElement.prototype
+        : el.tagName === 'SELECT'
+          ? window.HTMLSelectElement.prototype
+          : window.HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (descriptor && descriptor.set) {
+        descriptor.set.call(el, value);
+        return;
+      }
+    } catch (_) {}
+    el.value = value;
   }
 
-  // ==========================================
-  // 5. Auto-Fill & Replay Engine
-  // ==========================================
   function executeAutoFill(fields, autoSubmit = false, submitSelector = null) {
     if (!Array.isArray(fields) || fields.length === 0) {
-      return { success: false, error: 'No fields provided' };
+      return { success: false, filledCount: 0, error: 'No fields provided' };
     }
 
     let filledCount = 0;
@@ -338,17 +470,13 @@
 
     fields.forEach(f => {
       let el = null;
-      // Try ID
       if (f.id) el = document.getElementById(f.id);
-      // Try Selector
       if (!el && f.selector) {
         try { el = document.querySelector(f.selector); } catch (_) {}
       }
-      // Try Name
       if (!el && f.name) {
         try { el = document.querySelector(`[name="${CSS.escape(f.name)}"]`); } catch (_) {}
       }
-      // Try XPath
       if (!el && f.xpath) {
         try {
           const res = document.evaluate(f.xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
@@ -359,15 +487,23 @@
       if (el) {
         try {
           el.focus();
-          if (f.type === 'checkbox') {
+          if (f.type === 'contenteditable' || el.isContentEditable) {
+            el.textContent = f.value !== undefined ? String(f.value) : '';
+          } else if (f.type === 'checkbox') {
             el.checked = Boolean(f.value);
           } else if (f.type === 'radio') {
             if (el.value === f.value || f.value === true) el.checked = true;
-          } else {
-            el.value = f.value !== undefined ? f.value : '';
+          } else if (el.tagName === 'SELECT') {
+            const targetVal = f.value !== undefined ? String(f.value) : '';
+            setNativeInputValue(el, targetVal);
+            if (el.value !== targetVal && f.selectedText) {
+              const matchedOpt = Array.from(el.options).find(o => o.text.trim() === f.selectedText);
+              if (matchedOpt) setNativeInputValue(el, matchedOpt.value);
+            }
+          } else if (f.type !== 'file') {
+            setNativeInputValue(el, f.value !== undefined ? String(f.value) : '');
           }
 
-          // Trigger standard reactive framework events
           el.dispatchEvent(new Event('input', { bubbles: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
           el.dispatchEvent(new Event('blur', { bubbles: true }));
@@ -380,18 +516,14 @@
       }
     });
 
-    if (autoSubmit) {
+    if (autoSubmit && filledCount > 0) {
       setTimeout(() => {
         let btn = null;
         if (submitSelector) {
           try { btn = document.querySelector(submitSelector); } catch (_) {}
         }
-        if (!btn) {
-          btn = document.querySelector('button[type="submit"], input[type="submit"]');
-        }
-        if (btn) {
-          btn.click();
-        }
+        if (!btn) btn = document.querySelector('button[type="submit"], input[type="submit"]');
+        if (btn) btn.click();
       }, 300);
     }
 
@@ -401,65 +533,6 @@
       totalFields: fields.length,
       errors: errors
     };
-  }
-
-  // ==========================================
-  // 6. Floating On-Screen Recording Badge
-  // ==========================================
-  function showFloatingBadge() {
-    if (floatingBadge) return;
-    floatingBadge = document.createElement('div');
-    floatingBadge.id = '__form_api_interceptor_badge__';
-    floatingBadge.innerHTML = `
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="display:inline-block; width:10px; height:10px; background:#EF4444; border-radius:50%; animation: pulse 1.5s infinite;"></span>
-        <strong style="color: #fff; font-size: 12px; font-family: system-ui;">REC: Interceptor</strong>
-      </div>
-      <div id="__badge_stats__" style="color: #94A3B8; font-size: 11px; margin-top: 2px;">
-        ฟอร์ม: 0 | API: 0
-      </div>
-    `;
-
-    Object.assign(floatingBadge.style, {
-      position: 'fixed',
-      bottom: '20px',
-      right: '20px',
-      zIndex: '2147483647',
-      backgroundColor: 'rgba(15, 23, 42, 0.92)',
-      backdropFilter: 'blur(8px)',
-      border: '1px solid rgba(14, 165, 233, 0.4)',
-      boxShadow: '0 8px 30px rgba(0, 0, 0, 0.5)',
-      borderRadius: '10px',
-      padding: '8px 14px',
-      cursor: 'pointer',
-      userSelect: 'none',
-      transition: 'transform 0.2s ease'
-    });
-
-    floatingBadge.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'OPEN_SIDEPANEL' });
-    });
-
-    document.body.appendChild(floatingBadge);
-  }
-
-  function updateFloatingBadge() {
-    if (!floatingBadge) return;
-    const stats = floatingBadge.querySelector('#__badge_stats__');
-    if (!stats) return;
-
-    chrome.storage.local.get(['activeSession'], (res) => {
-      const formCount = recordedFieldsMap.size;
-      const apiCount = (res.activeSession && res.activeSession.apiCalls) ? res.activeSession.apiCalls.length : 0;
-      stats.innerText = `ฟอร์ม: ${formCount} ช่อง | API: ${apiCount} รายการ`;
-    });
-  }
-
-  function hideFloatingBadge() {
-    if (floatingBadge && floatingBadge.parentNode) {
-      floatingBadge.parentNode.removeChild(floatingBadge);
-      floatingBadge = null;
-    }
   }
 
 })();

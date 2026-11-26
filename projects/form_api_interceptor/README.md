@@ -65,23 +65,25 @@
    python3 run.py test
    ```
 2. คลิกที่ไอคอน 🎯 ของ Extension บนแถบเครื่องมือ
-3. กดปุ่ม **"🔴 เริ่มบันทึก (Start Recording)"** (จะมีแท็ก REC สีแดงกะพริบที่มุมจอ)
+3. กดปุ่ม **"🔴 เริ่มบันทึก (Start Recording)"** (ไอคอน Extension ด้านบนจะขึ้นป้ายสีแดง `REC` โดยไม่แสดงแถบลอยเกะกะหน้าเว็บ)
 
 ### ขั้นตอนที่ 2: กรอกฟอร์มจริง
 - กรอกข้อมูลลงในฟอร์มอย่างเป็นธรรมชาติ (ชื่อ, อีเมล, ตัวเลือก, หมายเหตุ)
 - กดปุ่ม **"Submit / บันทึก"** บนหน้าเว็บจริง
 
 ### ขั้นตอนที่ 3: ตรวจสอบผลลัพธ์และสร้างโค้ดอัตโนมัติ
-- คลิกที่แถบ REC มุมล่างขวา หรือคลิกไอคอน Extension แล้วกด **"📖 เปิดสตูดิโอเต็มจอ (Side Panel)"**
+- คลิกไอคอน Extension ด้านบนแล้วกด **"⏹️ หยุดและบันทึกผล"** หรือกด **"📖 เปิดสตูดิโอเต็มจอ (Side Panel)"**
 - จะพบแท็บควบคุม 4 ส่วน:
   - 🌐 **Network API**: ดู Headers, Payload, และ Response ที่ส่งออกไป พร้อมปุ่ม **"🚀 ทดสอบยิง (Replay)"**
   - 📝 **ฟอร์ม & Elements**: ดูรายชื่อฟิลด์, Selector, XPath และปุ่ม **"⚡ สั่งกรอกหน้านี้ซ้ำ (Re-Fill)"**
-  - 🤖 **เจนโค้ดบอท (Code)**: เลือกรูปแบบที่ต้องการ แล้วกด **"📋 คัดลอกโค้ด"**
-    - 🐍 Python Script (`requests`)
-    - 🎭 Playwright Python Browser Automation
-    - 🤖 AI Agent / Skyvern Schema (JSON)
-    - ⚡ cURL Command
-    - 🌐 Node.js Fetch
+- **🎉 เจนโค้ดบอท & Export ครบครัน (Codegen v1.3.0)**: เลือกรูปแบบที่ต้องการ แล้วกด **"📋 คัดลอกโค้ด"** หรือ **"💾 โหลด JSON เต็ม"**
+  - ✨ 🤖 **AI Automation Master Prompt** (สกัด Token/Bearer & คัดสรร API สำคัญให้อัตโนมัติ)
+  - 🐍 **Python Script (`requests.Session` + Retry + QueryParams)**
+  - 📊 **Python Batch CSV Importer** (วนลูปอ่าน CSV แล้วยิง API พร้อม Rate-limit)
+  - 🎭 **Playwright Python Browser Automation** (รองรับ React/MUI/Select/Checkbox/ContentEditable)
+  - 🤖 **AI Agent / Skyvern Schema (JSON)**
+  - ⚡ **cURL Command**
+  - 🌐 **Node.js Fetch**
 
 ---
 

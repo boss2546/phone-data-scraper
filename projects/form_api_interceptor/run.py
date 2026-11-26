@@ -21,7 +21,11 @@ EXPORTS_DIR = BASE_DIR / "data" / "exports"
 
 sys.path.insert(0, str(BASE_DIR))
 
-from src.generator import generate_python_requests_script, generate_playwright_script
+from src.generator import (
+    generate_python_requests_script,
+    generate_playwright_script,
+    generate_batch_csv_script,
+)
 
 def print_banner():
     print("=" * 72)
@@ -71,11 +75,13 @@ def generate_scripts_from_latest():
         data = json.load(f)
 
     session_id = data.get("id") or latest_file.stem
-    api_script = generate_python_requests_script(data, 0)
+    api_script = generate_python_requests_script(data)
     browser_script = generate_playwright_script(data)
+    batch_script = generate_batch_csv_script(data)
 
     api_path = EXPORTS_DIR / f"{session_id}_direct_api.py"
     browser_path = EXPORTS_DIR / f"{session_id}_playwright_bot.py"
+    batch_path = EXPORTS_DIR / f"{session_id}_batch_importer.py"
 
     with open(api_path, "w", encoding="utf-8") as f:
         f.write(api_script)
@@ -85,16 +91,23 @@ def generate_scripts_from_latest():
         f.write(browser_script)
     os.chmod(browser_path, 0o755)
 
+    with open(batch_path, "w", encoding="utf-8") as f:
+        f.write(batch_script)
+    os.chmod(batch_path, 0o755)
+
     print("✅ สร้างสคริปต์อัตโนมัติสำเร็จเรียบร้อยแล้วค่ะ:")
     print(f"  1. 🐍 สคริปต์ยิง API ตรง: {api_path.relative_to(BASE_DIR)}")
     print(f"  2. 🎭 สคริปต์ Playwright เบราว์เซอร์: {browser_path.relative_to(BASE_DIR)}")
+    print(f"  3. 📊 สคริปต์ Batch CSV Importer: {batch_path.relative_to(BASE_DIR)}")
 
 def run_test_suite():
     from tests.test_suite import run_all_tests
     run_all_tests()
 
 def run_gemini_live_chat(new_chat=False):
-    python_bin = "/Users/meuu/Desktop/รวมโปรเจ็ค/ai_qa_court/.venv/bin/python"
+    local_venv = BASE_DIR / ".venv" / "bin" / "python"
+    fallback_venv = Path("/Users/meuu/Desktop/รวมโปรเจ็ค/ai_qa_court/.venv/bin/python")
+    python_bin = str(local_venv if local_venv.exists() else (fallback_venv if fallback_venv.exists() else Path(sys.executable)))
     script_path = str(SRC_DIR / "gemini_live_chat.py")
     args = [python_bin, script_path]
     if new_chat:

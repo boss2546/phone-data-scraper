@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "name": "Form & Universal API Harvester — ดักจับ API ทั้งหมด & ถอดฟอร์มสร้างบอทอัตโนมัติ",
   "short_name": "FormAPIHarvester",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ดักจับ Network API ทุกชนิดในเว็บ (GET/POST/Fetch/XHR) พร้อมระบบแยกแยะฟอร์มอัจฉริยะ (Smart Form Tagging) บันทึก DOM ทุกฟิลด์เพื่อสร้างบอทอัตโนมัติ",
   "permissions": [
     "storage",
+    "unlimitedStorage",
     "activeTab",
     "tabs",
     "scripting",
@@ -41,13 +42,15 @@
       "matches": ["<all_urls>"],
       "js": ["content/inject-interceptor.js"],
       "world": "MAIN",
-      "run_at": "document_start"
+      "run_at": "document_start",
+      "all_frames": true
     },
     {
       "matches": ["<all_urls>"],
       "js": ["content/content.js"],
       "world": "ISOLATED",
-      "run_at": "document_start"
+      "run_at": "document_start",
+      "all_frames": true
     }
   ]
 }

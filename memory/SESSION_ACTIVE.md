@@ -1,18 +1,20 @@
-# 🎯 Active Session Context: เปิดตัวโมดูลที่ 14 `form_api_interceptor` (Form & API Interceptor Chrome Extension Suite)
+# 🎯 Active Session Context: ยกระดับโมดูลที่ 14 `form_api_interceptor` สู่ v1.3.0 (Zero-Freeze & Complete Capture)
 
-- **Active Goal**: สร้างส่วนขยาย Chrome Extension (Manifest V3) และชุดเครื่องมือ Python สำหรับดักจับ Network API ทุกชนิดในเว็บ (Universal API Harvester) ควบคู่กับการบันทึกและแยกแยะ DOM Form Elements เพื่อนำไปสร้างระบบบอทอัตโนมัติ 2 เส้นทาง
-- **Current State**:
-  - ยกระดับสู่ **Version 1.2.0: Universal API Harvester & Smart Form Separator Edition**:
-    1. **Universal Network Capture (All APIs)**: ดักจับคำขอเน็ตเวิร์กทุกตัวในเว็บ (GET/POST/PUT/DELETE/Fetch/XHR) ตลอดเวลา พร้อมถังความจำหมุนเวียน (Live API Buffer) ไม่จำกัดแค่ตอนกดฟอร์ม
-    2. **Smart Form Correlation**: ตรวจจับว่า API ใดเกิดจากการพิมพ์หรือกดปุ่ม Submit เพื่อแยกประเภทเป็น `[📝 FORM]` พร้อมแนบ Snapshot ฟิลด์ฟอร์ม (Selector, XPath, ค่าที่กรอก) สำหรับถอดไปสร้างบอท
-    3. **Interactive Filter Toolbar & Search**: มีแถบปุ่มกรองใน Side Panel (`🔘 ทั้งหมด`, `📝 เฉพาะฟอร์ม`, `📥 GET Data`, `📤 POST/PUT`) และช่องค้นหา URL/Path แบบเรียลไทม์
-    4. **Associated Form Snapshot View**: ในหน้าต่างตรวจสอบ API สามารถคลิกดูรายการฟิลด์ฟอร์มที่ผูกกับ API นั้นได้ทันที
-    5. **Encryption & Interception Lab**: หน้าแล็บทดสอบการเข้ารหัสพรีเมียมพาสเทล (`test_encryption_bench.html`) ครอบคลุม AES-256-GCM, RSA, HMAC-SHA256, Base64 Masking
-    6. **One-Click AI Automation Prompt**: ปุ่มคัดลอก Prompt สำหรับ AI ป้อนบริบทเว็บและ API พร้อมใช้งาน
-    7. **UI Redesign**: ธีม Ultra-Luxury Pastel Mint & Emerald Glassmorphism
-  - **Live Proof & Demonstrations**:
-    - ดึงประวัติการคุยทั้งหมดของห้องแชท Gemini (`c_4d89270bcb1c9137`) กว่า 65,300 ตัวอักษร ออกมาเป็น Markdown สำเร็จ
-    - สร้างบอทถามตอบอัตโนมัติหลายรอบต่อเนื่องบนหน้าเว็บจริง (Headed Playwright Bot) สำเร็จสมบูรณ์ 100%
-  - **Verification**: ผ่านชุดทดสอบอัตโนมัติครอบคลุม 24/24 ข้อ (100.0% PASS)
-  - **Blockers**: ไม่มี
-  - **Next Action**: พร้อมให้บอสใช้งานบอทสนทนาอัตโนมัติผ่าน Terminal หรือ Double-Click script ได้ทันที 💖✨
+- **Active Goal**: ยกระดับ Chrome Extension และชุด Python Automation ให้ทำงานเสถียร 100% ไม่มีวันค้างตอนกดหยุด เก็บข้อมูลได้ครบถ้วนทุกกรณีจริง (Multi-page, Iframe, React/MUI, ContentEditable, `fetch(Request)`, `XHR`, `sendBeacon`, Multi-Origin Cookies) และส่งต่อทำงานได้หลากหลาย (AI Prompt, Python Requests + Retry, Batch CSV Importer, Playwright, cURL, Node.js)
+- **Current State (v1.3.0 Upgrades)**:
+  1. **Zero-Freeze Architecture (`service-worker.js` + `manifest.json` v1.3.0)**:
+     - เพิ่มสิทธิ์ `"unlimitedStorage"` + คิวเขียนข้อมูลแบบ Atomic + Debounce Flush (`250ms`) + Auto-Prune ป้องกัน `QuotaExceededError`
+     - `STOP_RECORDING` แบบ Crash-Proof: ปรับ `isRecording = false` และเคลียร์ป้าย `REC` ทันที ไม่รอแท็บหลับ/Webhook พร้อม Timeout 3 วินาทีและปุ่ม **`🔄 รีเซ็ตสถานะ`** ฉุกเฉิน
+     - หน้า UI ใช้ Dirty-Checking + `chrome.storage.onChanged` ลดการวาด DOM ซ้ำซ้อน
+  2. **Complete Capture (`inject-interceptor.js` + `content.js` with `all_frames: true`)**:
+     - รองรับ `fetch(new Request(...))` (Clone ก่อน Consume), `XMLHttpRequest` (Binary-safe `responseType`), และ `navigator.sendBeacon`
+     - เก็บข้อมูลสูงสุด 500 KB/รายการ คงโครงสร้าง JSON จริง + รองรับ 500 API/เซสชัน + ตรวจจับ SSE โดยไม่ค้าง
+     - ผสานฟอร์มข้ามหน้า/ข้าม Step/ข้าม `<iframe>` (`mergeFormFields`) + รองรับ React Controlled Inputs, `<select>`, `contenteditable`, `<form submit>`, และ `pagehide`
+     - สกัด Bearer Token สดทันทีระหว่างบันทึก + เก็บ Cookies จากทุก Origin ของ API ปลายทาง
+  3. **Versatile Codegen & Export**:
+     - แก้ไข JS-to-Python Literal Conversion (`toPythonLiteral`) ให้โค้ด Python รันผ่าน 100% ไม่มี `true/false/null` SyntaxError
+     - เพิ่ม **Batch CSV Importer**, คัดลอก **Full Response**, โหลด **Full Session JSON** และ **Master AI Prompt** แบบ Deduplicate & Prioritize
+- **Verification**:
+  - ชุดทดสอบ `tests/test_suite.py` + Real Chromium Browser E2E (โหลด Extension จริง) พร้อมตรวจสอบหลังแก้ไขล่าสุด
+- **Blockers**: ไม่มี
+- **Next Action**: บอสกด Reload Extension ที่ `chrome://extensions/` เพื่อใช้งาน v1.3.0 ได้ทันที 💖✨

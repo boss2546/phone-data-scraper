@@ -1,55 +1,177 @@
 // background/service-worker.js
 // Form & API Interceptor Background Service Worker (Manifest V3)
+// Single-writer state cache + multi-page form merging + multi-origin cookie extraction + crash-proof STOP_RECORDING
 
-chrome.runtime.onInstalled.addListener(async () => {
-  console.log('[FormAPIInterceptor] Background service worker installed.');
-  const initialData = await chrome.storage.local.get([
-    'isRecording',
-    'activeSession',
-    'recordedSessions',
-    'webhookUrl',
-    'autoWebhook'
-  ]);
+const MAX_LIVE_BUFFER = 100;
+const MAX_SESSION_APIS = 500;
+const MAX_RECORDED_SESSIONS = 30;
+const FLUSH_DELAY_MS = 250;
 
-  const updates = {};
-  if (initialData.isRecording === undefined) updates.isRecording = false;
-  if (!initialData.activeSession) updates.activeSession = null;
-  if (!Array.isArray(initialData.recordedSessions)) updates.recordedSessions = [];
-  if (!initialData.webhookUrl) updates.webhookUrl = 'http://127.0.0.1:8091/api/capture';
-  if (initialData.autoWebhook === undefined) updates.autoWebhook = false;
+let stateCache = null;
+let loadPromise = null;
+let flushTimer = null;
+let writeQueue = Promise.resolve();
 
-  if (Object.keys(updates).length > 0) {
-    await chrome.storage.local.set(updates);
-  }
-});
+async function loadState() {
+  if (stateCache) return stateCache;
+  if (loadPromise) return loadPromise;
 
-// Broadcast state change to all tabs
-async function broadcastToTabs(message) {
-  try {
-    const tabs = await chrome.tabs.query({});
-    for (const tab of tabs) {
-      if (tab.id && tab.url && !tab.url.startsWith('chrome://')) {
-        try {
-          await chrome.tabs.sendMessage(tab.id, message);
-        } catch (_) {
-          // Tab might not have content script injected yet, ignore
-        }
+  loadPromise = (async () => {
+    const res = await chrome.storage.local.get([
+      'isRecording',
+      'activeSession',
+      'liveApiBuffer',
+      'recordedSessions',
+      'webhookUrl',
+      'autoWebhook'
+    ]);
+
+    stateCache = {
+      isRecording: !!res.isRecording,
+      activeSession: res.activeSession || null,
+      liveApiBuffer: Array.isArray(res.liveApiBuffer) ? res.liveApiBuffer : [],
+      recordedSessions: Array.isArray(res.recordedSessions) ? res.recordedSessions : [],
+      webhookUrl: res.webhookUrl || 'http://127.0.0.1:8091/api/capture',
+      autoWebhook: !!res.autoWebhook
+    };
+
+    try {
+      await chrome.action.setBadgeText({ text: stateCache.isRecording ? 'REC' : '' });
+      if (stateCache.isRecording) {
+        await chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+      }
+    } catch (_) {}
+
+    loadPromise = null;
+    return stateCache;
+  })();
+
+  return loadPromise;
+}
+
+function enqueueWrite(fn) {
+  writeQueue = writeQueue.then(fn).catch((err) => {
+    console.warn('[FormAPIInterceptor:SW] Write queue error:', err);
+  });
+  return writeQueue;
+}
+
+async function persistKeys(keysObj) {
+  return enqueueWrite(async () => {
+    try {
+      await chrome.storage.local.set(keysObj);
+    } catch (err) {
+      console.warn('[FormAPIInterceptor:SW] Storage write failed, pruning old history:', err);
+      const st = await loadState();
+      if (st.recordedSessions.length > 5) {
+        st.recordedSessions.length = 5;
+      } else {
+        st.recordedSessions = [];
+      }
+      if (st.liveApiBuffer.length > 30) {
+        st.liveApiBuffer.length = 30;
+      }
+      try {
+        await chrome.storage.local.set(Object.assign({}, keysObj, {
+          recordedSessions: st.recordedSessions,
+          liveApiBuffer: st.liveApiBuffer
+        }));
+      } catch (err2) {
+        console.error('[FormAPIInterceptor:SW] Critical storage fallback failure:', err2);
       }
     }
-  } catch (err) {
-    console.warn('[FormAPIInterceptor] Broadcast error:', err);
+  });
+}
+
+function scheduleRecordingFlush() {
+  if (flushTimer) return;
+  flushTimer = setTimeout(async () => {
+    flushTimer = null;
+    const st = await loadState();
+    const updates = { liveApiBuffer: st.liveApiBuffer };
+    if (st.isRecording && st.activeSession) {
+      updates.activeSession = st.activeSession;
+    }
+    await persistKeys(updates);
+  }, FLUSH_DELAY_MS);
+}
+
+async function flushPendingNow() {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
   }
+  const st = await loadState();
+  const updates = { liveApiBuffer: st.liveApiBuffer };
+  if (st.activeSession) updates.activeSession = st.activeSession;
+  await persistKeys(updates);
+}
+
+// Merge form fields across multiple pages / wizard steps / iframes cleanly without losing previous fields
+function mergeFormFields(existingFields, incomingFields) {
+  const existing = Array.isArray(existingFields) ? existingFields : [];
+  if (!Array.isArray(incomingFields) || incomingFields.length === 0) return existing;
+
+  const map = new Map();
+  existing.forEach(f => {
+    const key = `${f.pageUrl || ''}::${f.selector || f.id || f.name}`;
+    map.set(key, f);
+  });
+  incomingFields.forEach(f => {
+    const key = `${f.pageUrl || ''}::${f.selector || f.id || f.name}`;
+    map.set(key, f);
+  });
+  return Array.from(map.values());
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  console.log('[FormAPIInterceptor] Background service worker installed (v1.3.0).');
+  const st = await loadState();
+  await persistKeys({
+    isRecording: st.isRecording,
+    webhookUrl: st.webhookUrl,
+    autoWebhook: st.autoWebhook
+  });
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  await loadState();
+});
+
+function broadcastToTabsNonBlocking(message) {
+  chrome.tabs.query({}, (tabs) => {
+    if (chrome.runtime.lastError || !Array.isArray(tabs)) return;
+    for (const tab of tabs) {
+      if (tab.id && tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('chrome-extension://')) {
+        try {
+          chrome.tabs.sendMessage(tab.id, message, () => {
+            void chrome.runtime.lastError;
+          });
+        } catch (_) {}
+      }
+    }
+  });
+}
+
+function withTimeout(promise, ms, fallbackVal) {
+  return Promise.race([
+    promise,
+    new Promise(resolve => setTimeout(() => resolve(fallbackVal), ms))
+  ]);
 }
 
 // =========================================================================
-// Cookie & Auth Token Extraction Engine (Manifest V3)
+// Cookie & Auth Token Extraction Engine (Multi-Origin Aware)
 // =========================================================================
-
-// Helper: Get all cookies for a given URL (including HttpOnly & Secure)
 async function getCookiesForUrl(url) {
-  if (!url || !chrome.cookies) return { cookies: [], cookieString: '', cookieMap: {} };
+  const empty = { cookies: [], cookieString: '', cookieMap: {} };
+  if (!url || !chrome.cookies || (!url.startsWith('http://') && !url.startsWith('https://'))) {
+    return empty;
+  }
   try {
-    const cookies = await chrome.cookies.getAll({ url: url });
+    const cookies = await withTimeout(chrome.cookies.getAll({ url: url }), 1500, []);
+    if (!Array.isArray(cookies)) return empty;
+
     const cookieMap = {};
     const parts = [];
     cookies.forEach(c => {
@@ -73,11 +195,50 @@ async function getCookiesForUrl(url) {
     };
   } catch (err) {
     console.warn('[FormAPIInterceptor] Cookie fetch error:', err);
-    return { cookies: [], cookieString: '', cookieMap: {} };
+    return empty;
   }
 }
 
-// Helper: Extract Auth Tokens, Bearer, and API Keys from API calls
+async function collectAllSessionCookies(pageUrl, apiCalls) {
+  const urlsToCheck = new Set();
+  if (pageUrl && pageUrl.startsWith('http')) urlsToCheck.add(pageUrl);
+
+  if (Array.isArray(apiCalls)) {
+    for (const call of apiCalls) {
+      if (call && call.url && call.url.startsWith('http')) {
+        try {
+          const u = new URL(call.url);
+          urlsToCheck.add(u.origin + '/');
+          if (urlsToCheck.size >= 10) break;
+        } catch (_) {}
+      }
+    }
+  }
+
+  const results = await Promise.all(Array.from(urlsToCheck).map(u => getCookiesForUrl(u)));
+  const cookieDedup = new Map();
+  results.forEach(r => {
+    (r.cookies || []).forEach(c => {
+      const k = `${c.name}|${c.domain}|${c.path}`;
+      cookieDedup.set(k, c);
+    });
+  });
+
+  const allCookies = Array.from(cookieDedup.values());
+  const cookieMap = {};
+  const parts = [];
+  allCookies.forEach(c => {
+    cookieMap[c.name] = c.value;
+    parts.push(`${c.name}=${c.value}`);
+  });
+
+  return {
+    cookies: allCookies,
+    cookieString: parts.join('; '),
+    cookieMap: cookieMap
+  };
+}
+
 function extractAuthSummary(apiCalls, cookieData) {
   const bearerTokens = new Set();
   const apiKeys = {};
@@ -114,138 +275,230 @@ function extractAuthSummary(apiCalls, cookieData) {
   };
 }
 
-// Handle runtime messages
+// =========================================================================
+// Main Runtime Message Handler
+// =========================================================================
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
-    switch (message.type) {
-      case 'START_RECORDING': {
-        const sessionId = 'session_' + Date.now();
-        let targetUrl = message.url || (sender.tab ? sender.tab.url : '');
-        let targetTitle = message.title || (sender.tab ? sender.tab.title : '');
+    try {
+      const st = await loadState();
 
-        if (!targetUrl) {
-          try {
-            const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (activeTab) {
-              targetUrl = activeTab.url;
-              targetTitle = activeTab.title;
+      switch (message.type) {
+        case 'RECORD_API_EVENT': {
+          const apiData = message.apiData;
+          if (!apiData) {
+            sendResponse({ success: false });
+            return;
+          }
+
+          st.liveApiBuffer.unshift(apiData);
+          if (st.liveApiBuffer.length > MAX_LIVE_BUFFER) {
+            st.liveApiBuffer.length = MAX_LIVE_BUFFER;
+          }
+
+          let apiCount = st.liveApiBuffer.length;
+          let formCount = 0;
+
+          if (st.isRecording && st.activeSession) {
+            if (!Array.isArray(st.activeSession.apiCalls)) st.activeSession.apiCalls = [];
+            st.activeSession.apiCalls.push(apiData);
+            if (st.activeSession.apiCalls.length > MAX_SESSION_APIS) {
+              st.activeSession.apiCalls.shift();
             }
-          } catch (_) {}
+
+            if (Array.isArray(message.formFields) && message.formFields.length > 0) {
+              st.activeSession.formFields = mergeFormFields(st.activeSession.formFields, message.formFields);
+            }
+
+            if (message.clientAuth && Object.keys(message.clientAuth).length > 0) {
+              st.activeSession.clientAuth = Object.assign(st.activeSession.clientAuth || {}, message.clientAuth);
+            }
+
+            // Live Auth Extraction (so Bearer tokens/API keys appear IMMEDIATELY while still recording!)
+            st.activeSession.authSummary = extractAuthSummary(st.activeSession.apiCalls, {
+              cookies: st.activeSession.cookies || []
+            });
+
+            apiCount = st.activeSession.apiCalls.length;
+            formCount = (st.activeSession.formFields || []).length;
+          }
+
+          scheduleRecordingFlush();
+          sendResponse({ success: true, apiCount: apiCount, formCount: formCount });
+          break;
         }
 
-        // Auto-capture cookies for this URL right at start!
-        const cookieData = await getCookiesForUrl(targetUrl);
+        case 'RECORD_FORM_FIELDS': {
+          let formCount = 0;
+          if (st.isRecording && st.activeSession) {
+            if (Array.isArray(message.fields) && message.fields.length > 0) {
+              st.activeSession.formFields = mergeFormFields(st.activeSession.formFields, message.fields);
+            }
+            if (message.submitButton) {
+              st.activeSession.submitButton = message.submitButton;
+            }
+            formCount = (st.activeSession.formFields || []).length;
+            scheduleRecordingFlush();
+          }
+          sendResponse({ success: true, formCount: formCount });
+          break;
+        }
 
-        const activeSession = {
-          id: sessionId,
-          startTime: Date.now(),
-          url: targetUrl,
-          title: targetTitle,
-          cookies: cookieData.cookies,
-          cookieString: cookieData.cookieString,
-          cookieMap: cookieData.cookieMap,
-          authSummary: {
-            bearerTokens: [],
-            apiKeys: {},
-            customAuthHeaders: {},
-            cookiesCount: cookieData.cookies.length,
-            cookieNames: cookieData.cookies.map(c => c.name)
-          },
-          formFields: [],
-          apiCalls: [],
-          status: 'RECORDING'
-        };
+        case 'START_RECORDING': {
+          if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+          }
 
-        await chrome.storage.local.set({
-          isRecording: true,
-          activeSession: activeSession
-        });
+          const sessionId = 'session_' + Date.now();
+          let targetUrl = message.url || (sender.tab ? sender.tab.url : '');
+          let targetTitle = message.title || (sender.tab ? sender.tab.title : '');
 
-        await broadcastToTabs({
-          type: 'RECORDING_STATE_CHANGED',
-          isRecording: true,
-          sessionId: sessionId
-        });
+          if (!targetUrl) {
+            try {
+              const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+              if (activeTab) {
+                targetUrl = activeTab.url;
+                targetTitle = activeTab.title;
+              }
+            } catch (_) {}
+          }
 
-        // Update badge
-        await chrome.action.setBadgeText({ text: 'REC' });
-        await chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+          const cookieData = await getCookiesForUrl(targetUrl);
 
-        sendResponse({ success: true, sessionId: sessionId, cookiesCaptured: cookieData.cookies.length });
-        break;
-      }
+          st.activeSession = {
+            id: sessionId,
+            startTime: Date.now(),
+            url: targetUrl,
+            title: targetTitle,
+            cookies: cookieData.cookies,
+            cookieString: cookieData.cookieString,
+            cookieMap: cookieData.cookieMap,
+            authSummary: {
+              bearerTokens: [],
+              apiKeys: {},
+              customAuthHeaders: {},
+              cookiesCount: cookieData.cookies.length,
+              cookieNames: cookieData.cookies.map(c => c.name)
+            },
+            formFields: [],
+            apiCalls: [],
+            status: 'RECORDING'
+          };
+          st.isRecording = true;
 
-      case 'STOP_RECORDING': {
-        const { activeSession, recordedSessions = [] } = await chrome.storage.local.get([
-          'activeSession',
-          'recordedSessions'
-        ]);
+          await persistKeys({
+            isRecording: true,
+            activeSession: st.activeSession
+          });
 
-        if (activeSession) {
-          activeSession.endTime = Date.now();
-          activeSession.status = 'COMPLETED';
+          broadcastToTabsNonBlocking({
+            type: 'RECORDING_STATE_CHANGED',
+            isRecording: true,
+            sessionId: sessionId
+          });
 
-          // Re-fetch fresh cookies upon completion (to capture login/session cookies created during interaction)
-          if (activeSession.url) {
-            const freshCookies = await getCookiesForUrl(activeSession.url);
+          try {
+            await chrome.action.setBadgeText({ text: 'REC' });
+            await chrome.action.setBadgeBackgroundColor({ color: '#EF4444' });
+          } catch (_) {}
+
+          sendResponse({ success: true, sessionId: sessionId, cookiesCaptured: cookieData.cookies.length });
+          break;
+        }
+
+        case 'STOP_RECORDING': {
+          if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+          }
+
+          st.isRecording = false;
+          try { await chrome.action.setBadgeText({ text: '' }); } catch (_) {}
+
+          broadcastToTabsNonBlocking({
+            type: 'RECORDING_STATE_CHANGED',
+            isRecording: false
+          });
+
+          let savedSession = st.activeSession;
+          st.activeSession = null;
+
+          if (savedSession) {
+            savedSession.endTime = Date.now();
+            savedSession.status = 'COMPLETED';
+
+            // Collect fresh cookies from BOTH page URL AND all captured API origins
+            const freshCookies = await collectAllSessionCookies(savedSession.url, savedSession.apiCalls);
             if (freshCookies.cookies.length > 0) {
-              activeSession.cookies = freshCookies.cookies;
-              activeSession.cookieString = freshCookies.cookieString;
-              activeSession.cookieMap = freshCookies.cookieMap;
+              savedSession.cookies = freshCookies.cookies;
+              savedSession.cookieString = freshCookies.cookieString;
+              savedSession.cookieMap = freshCookies.cookieMap;
+            }
+
+            savedSession.authSummary = extractAuthSummary(savedSession.apiCalls, {
+              cookies: savedSession.cookies || []
+            });
+
+            st.recordedSessions.unshift(savedSession);
+            if (st.recordedSessions.length > MAX_RECORDED_SESSIONS) {
+              st.recordedSessions.length = MAX_RECORDED_SESSIONS;
             }
           }
 
-          // Extract API keys, Bearer tokens, and Auth headers from captured calls
-          activeSession.authSummary = extractAuthSummary(activeSession.apiCalls, {
-            cookies: activeSession.cookies || []
-          });
-
-          recordedSessions.unshift(activeSession);
-          // Keep maximum 50 sessions
-          if (recordedSessions.length > 50) {
-            recordedSessions.length = 50;
-          }
-
-          await chrome.storage.local.set({
+          await persistKeys({
             isRecording: false,
             activeSession: null,
-            recordedSessions: recordedSessions
+            recordedSessions: st.recordedSessions,
+            liveApiBuffer: st.liveApiBuffer
           });
 
-          // Forward to local webhook if configured
-          const { autoWebhook, webhookUrl } = await chrome.storage.local.get(['autoWebhook', 'webhookUrl']);
-          if (autoWebhook && webhookUrl) {
+          if (savedSession && st.autoWebhook && st.webhookUrl) {
             try {
-              fetch(webhookUrl, {
+              const controller = new AbortController();
+              setTimeout(() => controller.abort(), 3000);
+              fetch(st.webhookUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(activeSession)
+                body: JSON.stringify(savedSession),
+                signal: controller.signal
               }).catch(() => {});
             } catch (_) {}
           }
-        } else {
-          await chrome.storage.local.set({ isRecording: false });
+
+          sendResponse({ success: true, savedSession: savedSession });
+          break;
         }
 
-        await broadcastToTabs({
-          type: 'RECORDING_STATE_CHANGED',
-          isRecording: false
-        });
+        case 'FORCE_RESET': {
+          if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+          }
+          st.isRecording = false;
+          st.activeSession = null;
+          if (message.clearBuffer) {
+            st.liveApiBuffer = [];
+          }
+          await persistKeys({
+            isRecording: false,
+            activeSession: null,
+            liveApiBuffer: st.liveApiBuffer
+          });
+          try { await chrome.action.setBadgeText({ text: '' }); } catch (_) {}
+          broadcastToTabsNonBlocking({ type: 'RECORDING_STATE_CHANGED', isRecording: false });
+          sendResponse({ success: true, reset: true });
+          break;
+        }
 
-        await chrome.action.setBadgeText({ text: '' });
-        sendResponse({ success: true, savedSession: activeSession });
-        break;
-      }
-
-      case 'CAPTURE_CURRENT_AUTH': {
-        // Direct one-click capture of cookies & auth for active tab
-        try {
+        case 'CAPTURE_CURRENT_AUTH': {
           const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
           if (!activeTab || !activeTab.url) {
             sendResponse({ success: false, error: 'No active tab found' });
             return;
           }
-          const cookieData = await getCookiesForUrl(activeTab.url);
+          const apisForOrigins = (st.activeSession && st.activeSession.apiCalls) || st.liveApiBuffer || [];
+          const cookieData = await collectAllSessionCookies(activeTab.url, apisForOrigins);
           sendResponse({
             success: true,
             url: activeTab.url,
@@ -255,65 +508,91 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             cookieMap: cookieData.cookieMap,
             count: cookieData.cookies.length
           });
-        } catch (err) {
-          sendResponse({ success: false, error: err.message });
+          break;
         }
-        break;
-      }
 
-      case 'GET_STATUS': {
-        const data = await chrome.storage.local.get([
-          'isRecording',
-          'activeSession',
-          'recordedSessions',
-          'webhookUrl',
-          'autoWebhook'
-        ]);
-        sendResponse({ success: true, data });
-        break;
-      }
+        case 'GET_STATUS': {
+          await flushPendingNow();
+          const refreshed = await loadState();
+          sendResponse({
+            success: true,
+            data: {
+              isRecording: refreshed.isRecording,
+              activeSession: refreshed.activeSession,
+              recordedSessions: refreshed.recordedSessions,
+              webhookUrl: refreshed.webhookUrl,
+              autoWebhook: refreshed.autoWebhook
+            }
+          });
+          break;
+        }
 
-      case 'CLEAR_LIVE_BUFFER': {
-        await chrome.storage.local.set({ liveApiBuffer: [] });
-        sendResponse({ success: true });
-        break;
-      }
-
-      case 'OPEN_SIDEPANEL': {
-        let tabId = sender.tab ? sender.tab.id : null;
-        let windowId = sender.tab ? sender.tab.windowId : null;
-
-        if (!tabId || !windowId) {
-          const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (activeTab) {
-            tabId = activeTab.id;
-            windowId = activeTab.windowId;
+        case 'CLEAR_LIVE_BUFFER': {
+          st.liveApiBuffer = [];
+          if (st.activeSession) {
+            st.activeSession.apiCalls = [];
           }
+          await persistKeys({
+            liveApiBuffer: [],
+            activeSession: st.activeSession
+          });
+          sendResponse({ success: true });
+          break;
         }
 
-        if (windowId && chrome.sidePanel && chrome.sidePanel.open) {
-          try {
+        case 'UPDATE_SETTINGS': {
+          if (message.webhookUrl !== undefined) st.webhookUrl = message.webhookUrl;
+          if (message.autoWebhook !== undefined) st.autoWebhook = !!message.autoWebhook;
+          await persistKeys({
+            webhookUrl: st.webhookUrl,
+            autoWebhook: st.autoWebhook
+          });
+          sendResponse({ success: true });
+          break;
+        }
+
+        case 'OPEN_SIDEPANEL': {
+          let windowId = sender.tab ? sender.tab.windowId : null;
+          if (!windowId) {
+            const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (activeTab) windowId = activeTab.windowId;
+          }
+
+          if (windowId && chrome.sidePanel && chrome.sidePanel.open) {
             await chrome.sidePanel.open({ windowId: windowId });
             sendResponse({ success: true });
-          } catch (err) {
-            sendResponse({ success: false, error: err.message });
+          } else {
+            sendResponse({ success: false, error: 'SidePanel API not available' });
           }
-        } else {
-          sendResponse({ success: false, error: 'SidePanel API not available' });
+          break;
         }
-        break;
-      }
 
-      case 'CLEAR_RECORDINGS': {
-        await chrome.storage.local.set({ recordedSessions: [] });
-        sendResponse({ success: true });
-        break;
-      }
+        case 'CLEAR_RECORDINGS': {
+          st.recordedSessions = [];
+          await persistKeys({ recordedSessions: [] });
+          sendResponse({ success: true });
+          break;
+        }
 
-      default:
-        sendResponse({ success: false, error: 'Unknown message type' });
+        default:
+          sendResponse({ success: false, error: 'Unknown message type' });
+      }
+    } catch (err) {
+      console.error('[FormAPIInterceptor:SW] Handler exception:', err);
+      if (message && message.type === 'STOP_RECORDING') {
+        try {
+          if (stateCache) {
+            stateCache.isRecording = false;
+            stateCache.activeSession = null;
+          }
+          await chrome.storage.local.set({ isRecording: false, activeSession: null });
+          await chrome.action.setBadgeText({ text: '' });
+          broadcastToTabsNonBlocking({ type: 'RECORDING_STATE_CHANGED', isRecording: false });
+        } catch (_) {}
+      }
+      sendResponse({ success: false, error: err.message || 'Internal extension error' });
     }
   })();
 
-  return true; // Keep message channel open for async response
+  return true;
 });

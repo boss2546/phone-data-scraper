@@ -37,6 +37,12 @@
       <button class="tab-btn" data-tab="tab-history">💾 ประวัติ & ตั้งค่า</button>
     </nav>
 
+    <!-- History View Banner -->
+    <div id="history-view-banner" class="history-banner" style="display: none;">
+      <span id="history-banner-text">📜 กำลังดูประวัติเซสชันเก่า</span>
+      <button id="btn-exit-history-view" class="btn-text">🔙 กลับสู่เซสชันล่าสุด</button>
+    </div>
+
     <!-- Tab 1: Network API -->
     <section id="tab-api" class="tab-content active">
       <div class="content-header">
@@ -113,7 +119,10 @@
               <textarea id="edit-payload-textarea" class="text-input code-input" style="display: none; width: 100%; min-height: 120px; font-family: monospace; font-size: 11px; margin-top: 6px;"></textarea>
             </div>
             <div class="detail-box">
-              <div class="box-header">📥 Response (<span id="detail-status">-</span>)</div>
+              <div class="box-header">
+                <span>📥 Response (<span id="detail-status">-</span>)</span>
+                <button id="btn-copy-response" class="btn-text" title="คัดลอกข้อมูล Response เต็ม (ไม่ตัดทอน)">📋 คัดลอก Response เต็ม</button>
+              </div>
               <pre id="detail-response" class="code-block"></pre>
             </div>
           </div>
@@ -214,13 +223,15 @@
         <label for="codegen-target">เลือกรูปแบบสคริปต์อัตโนมัติ:</label>
         <select id="codegen-target" class="select-input">
           <option value="ai-prompt" selected>✨ 🤖 AI Automation Master Prompt (พร้อมบริบทให้ AI เขียนโค้ด)</option>
-          <option value="python">🐍 Python Script (Direct API requests)</option>
+          <option value="python">🐍 Python Script (Direct API requests + Retry)</option>
+          <option value="python-batch">📊 Python Batch CSV Importer (วนลูปนำเข้าข้อมูลจาก CSV)</option>
           <option value="playwright">🎭 Playwright Python (Browser Automation)</option>
           <option value="ai-agent">🤖 AI Agent / Skyvern Instruction Schema (JSON)</option>
           <option value="curl">⚡ cURL Command</option>
-          <option value="node">🌐 Node.js (Axios / Fetch)</option>
+          <option value="node">🌐 Node.js (Fetch)</option>
         </select>
         <button id="btn-copy-code" class="btn-action primary">📋 คัดลอกโค้ด</button>
+        <button id="btn-export-session-json" class="btn-action" title="ดาวน์โหลด Session JSON เต็มทั้งหมด">💾 โหลด JSON เต็ม</button>
       </div>
 
       <div class="code-editor-wrapper">
@@ -240,7 +251,10 @@
             <span>ส่งออโต้</span>
           </label>
         </div>
-        <button id="btn-save-settings" class="btn-action">💾 บันทึกการตั้งค่า</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="btn-save-settings" class="btn-action">💾 บันทึกการตั้งค่า</button>
+          <button id="btn-force-reset" class="btn-action" title="ปลดล็อกกรณีปุ่มบันทึกค้าง หรือล้างแคชชั่วคราว">🔄 ปลดล็อก / รีเซ็ตสถานะ</button>
+        </div>
       </div>
 
       <div class="history-card">
