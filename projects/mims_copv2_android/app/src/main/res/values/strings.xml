@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MIMS Forwarder</string>
+    <string name="accessibility_service_label">MIMS Screen Position Reader</string>
+    <string name="accessibility_service_desc">อ่านพิกัดและรายชื่อหน่วยจากหน้าจอแอป MIMS Ranger เพื่อส่งต่อไปยังระบบ COPv2 โดยอัตโนมัติ (ทำงานเฉพาะหน้าจอแอป MIMS / Wayren เท่านั้น)</string>
+</resources>

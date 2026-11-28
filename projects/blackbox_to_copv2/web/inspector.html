@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blackbox → COPv2 Live Bridge Inspector</title>
+  <style>
+    :root {
+      --bg: #0b1117;
+      --panel: #121b24;
+      --panel-2: #18232f;
+      --border: #253545;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    header small { color: var(--muted); display: block; margin-top: 2px; }
+    .container { max-width: 1380px; margin: 0 auto; padding: 20px 24px; display: grid; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      margin: 2px 4px 2px 0;
+    }
+    .pill.ok { color: var(--green); border-color: rgba(52,211,153,.35); }
+    .pill.warn { color: var(--amber); border-color: rgba(251,191,36,.35); }
+    .pill.err { color: var(--red); border-color: rgba(248,113,113,.35); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    input[type="text"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+      flex: 1;
+      min-width: 160px;
+    }
+    button {
+      background: var(--accent);
+      color: #07131e;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button:hover { opacity: .9; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      overflow: auto;
+      max-height: 240px;
+      font-size: 11px;
+      margin: 0;
+    }
+    .stats-bar { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+    .stat strong { color: var(--green); font-size: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>📡 Blackbox (Wayren HUB / MIMS Ranger) → COPv2 Bridge</h1>
+      <small>ดักรับ CoT XML / NMEA-0183 / JSON / Raw UDP-TCP-HTTP บน MacBook และสตรีมเข้า COPv2 (SSE + Ingest)</small>
+    </div>
+    <div class="stats-bar">
+      <div class="stat">Packets: <strong id="statPackets">0</strong></div>
+      <div class="stat">Tracks: <strong id="statTracks">0</strong></div>
+      <div class="stat">SSE Clients: <strong id="statSse">0</strong></div>
+      <span id="sseStatus" class="pill warn">SSE connecting…</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="grid-3">
+      <div class="card">
+        <h2>1. จุดรับข้อมูลบนเครื่องนี้ (Point Device Here)</h2>
+        <div id="localIps" class="mono" style="margin-bottom: 8px;">Loading IPs…</div>
+        <div id="bindingsBox" style="margin-bottom: 8px;"></div>
+        <div id="serialBox" class="mono" style="color: var(--muted);"></div>
+        <div style="margin-top: 10px; font-size: 12px; color: var(--muted);">
+          ต่อ <code>jdsp-web</code> เข้ากับ:<br/>
+          <code id="sseUrlHint">VITE_TRACKING_SSE_URL=http://localhost:8097/api/v1/tracking/events</code>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. ทดสอบ & สแกนอุปกรณ์ในวง LAN</h2>
+        <div class="row">
+          <button onclick="sendTest('cot_xml', 6969)">ทดสอบส่ง CoT (UDP:6969)</button>
+          <button class="secondary" onclick="sendTest('nmea', 14000)">ส่ง NMEA (UDP:14000)</button>
+          <button class="secondary" onclick="clearAll()">ล้างหน้าจอ</button>
+        </div>
+        <div class="row">
+          <input type="text" id="probeHost" placeholder="IP เครื่อง Wayren / MIMS เช่น 192.168.99.1" />
+          <button class="secondary" onclick="probeLan()">สแกน Port</button>
+        </div>
+        <div id="probeResult" class="mono" style="color: var(--muted);"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. ส่งต่อไปยัง COPv2 Ingest API (ทางเลือก)</h2>
+        <div class="row">
+          <input type="text" id="ingestUrl" placeholder="http://localhost:8096/api/v1/tracking/positions" />
+        </div>
+        <div class="row">
+          <input type="text" id="missionId" placeholder="missionId (เว้นว่างได้)" />
+          <label style="font-size: 12px; display: flex; align-items: center; gap: 6px;">
+            <input type="checkbox" id="forwardEnabled" /> เปิดส่งอัตโนมัติ
+          </label>
+          <button onclick="saveConfig()">บันทึก</button>
+        </div>
+        <div id="forwardStatus" class="mono" style="color: var(--muted);"></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>Active Blackbox Tracks (แปลงเป็น COPv2 แล้ว)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Serial / UID</th>
+              <th>Callsign</th>
+              <th>พิกัด (Lat, Lon)</th>
+              <th>Alt / Speed / Hdg</th>
+              <th>Format</th>
+            </tr>
+          </thead>
+          <tbody id="tracksBody">
+            <tr><td colspan="5" style="color: var(--muted);">ยังไม่มีพิกัดเข้ามา — รอสัญญาณจาก Blackbox หรือกดปุ่มทดสอบ</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>COPv2 SSE Payload ล่าสุด</h2>
+        <pre id="copv2PayloadPreview">{ "waiting": "no positions yet" }</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Raw Packet Capture Feed (ดูทุกแพ็กเก็ตที่วิ่งเข้ามาจริง)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>เวลา</th>
+            <th>ช่องทาง</th>
+            <th>ต้นทาง</th>
+            <th>ขนาด</th>
+            <th>รูปแบบ</th>
+            <th>ข้อความ / Hex Preview</th>
+          </tr>
+        </thead>
+        <tbody id="capturesBody">
+          <tr><td colspan="7" style="color: var(--muted);">กำลังรอรับแพ็กเก็ต…</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = location.protocol === 'file:' ? 'http://localhost:8097' : '';
+    let configInitialized = false;
+
+    async function refreshStatus() {
+      const res = await fetch(`${API_BASE}/api/status?limit=25`);
+      const data = await res.json();
+
+      document.getElementById('statPackets').textContent = data.stats.total_packets;
+      document.getElementById('statTracks').textContent = data.stats.active_devices_count;
+      document.getElementById('statSse').textContent = data.stats.sse_clients;
+
+      const ips = data.local_ips.map(i => `<span class="pill ok">${i.interface}: ${i.ip}</span>`).join(' ');
+      document.getElementById('localIps').innerHTML = ips || '<span class="pill warn">127.0.0.1 (No LAN IP)</span>';
+
+      document.getElementById('bindingsBox').innerHTML = data.bindings.map(b => {
+        const cls = b.status === 'listening' ? 'ok' : 'err';
+        const mc = b.multicast_groups && b.multicast_groups.length ? ` [MC: ${b.multicast_groups.join(', ')}]` : '';
+        return `<span class="pill ${cls}">${b.protocol}:${b.port}${mc}</span>`;
+      }).join(' ');
+
+      document.getElementById('serialBox').textContent =
+        data.serial_ports.length ? `USB/Serial: ${data.serial_ports.join(', ')}` : 'USB/Serial: ยังไม่พบอุปกรณ์เสียบสาย USB';
+
+      if (!configInitialized) {
+        document.getElementById('ingestUrl').value = data.forward_config.ingest_url || '';
+        document.getElementById('missionId').value = data.forward_config.mission_id || '';
+        document.getElementById('forwardEnabled').checked = Boolean(data.forward_config.enabled);
+        configInitialized = true;
+      }
+      const fs = data.forward_config.stats;
+      document.getElementById('forwardStatus').textContent =
+        `Status: ${fs.last_status} | Forwarded: ${fs.forwarded_positions} pos | Failed: ${fs.failed_batches}` +
+        (fs.last_error ? ` (${fs.last_error})` : '');
+
+      renderTracks(data.active_tracks);
+      renderCaptures(data.recent_captures);
+    }
+
+    function renderTracks(tracks) {
+      const body = document.getElementById('tracksBody');
+      if (!tracks.length) {
+        body.innerHTML = '<tr><td colspan="5" style="color: var(--muted);">ยังไม่มีพิกัดเข้ามา</td></tr>';
+        return;
+      }
+      body.innerHTML = tracks.map(t => `
+        <tr>
+          <td class="mono">${escapeHtml(t.serialNumber)}</td>
+          <td><strong>${escapeHtml(t.callsign || '-')}</strong></td>
+          <td class="mono">${t.latitude}, ${t.longitude}</td>
+          <td class="mono">${t.altitudeM ?? '-'}m / ${t.speedKph ?? '-'}kph / ${t.headingDeg ?? '-'}°</td>
+          <td><span class="pill ok">${escapeHtml(t.format || t.sourceSystem)}</span></td>
+        </tr>
+      `).join('');
+      document.getElementById('copv2PayloadPreview').textContent = JSON.stringify({
+        type: 'tracking.position.batch',
+        positions: tracks.slice(0, 3)
+      }, null, 2);
+    }
+
+    function renderCaptures(captures) {
+      const body = document.getElementById('capturesBody');
+      if (!captures.length) {
+        body.innerHTML = '<tr><td colspan="7" style="color: var(--muted);">กำลังรอรับแพ็กเก็ต…</td></tr>';
+        return;
+      }
+      body.innerHTML = captures.map(c => {
+        const cls = c.parsed_tracks_count > 0 ? 'ok' : (c.format === 'raw_unknown' ? 'warn' : 'err');
+        return `
+          <tr>
+            <td class="mono">${c.seq}</td>
+            <td class="mono">${escapeHtml(c.received_at.slice(11, 19))}</td>
+            <td class="mono">${escapeHtml(c.transport)}:${c.listen_port}</td>
+            <td class="mono">${escapeHtml(c.remote)}</td>
+            <td class="mono">${c.size_bytes} B</td>
+            <td><span class="pill ${cls}">${escapeHtml(c.format)} (${c.parsed_tracks_count})</span></td>
+            <td class="mono">
+              <div>${escapeHtml(c.text_preview || '(binary)')}</div>
+              <div style="color: var(--muted); font-size: 11px;">HEX: ${escapeHtml(c.hex_preview)}</div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    async function sendTest(fmt, port) {
+      await fetch(`${API_BASE}/api/blackbox/test-send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fmt, port })
+      });
+      await refreshStatus();
+    }
+
+    async function clearAll() {
+      await fetch(`${API_BASE}/api/captures/clear`, { method: 'POST' });
+      await refreshStatus();
+    }
+
+    async function probeLan() {
+      const host = document.getElementById('probeHost').value.trim();
+      if (!host) return;
+      document.getElementById('probeResult').textContent = 'Scanning…';
+      const res = await fetch(`${API_BASE}/api/blackbox/probe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host })
+      });
+      const data = await res.json();
+      const openPorts = data.results.filter(r => r.open).map(r => r.port);
+      document.getElementById('probeResult').textContent =
+        openPorts.length ? `Open TCP ports on ${data.host}: ${openPorts.join(', ')}` : `No common TCP ports open on ${data.host}`;
+    }
+
+    async function saveConfig() {
+      await fetch(`${API_BASE}/api/copv2/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ingest_url: document.getElementById('ingestUrl').value,
+          mission_id: document.getElementById('missionId').value,
+          enabled: document.getElementById('forwardEnabled').checked
+        })
+      });
+      await refreshStatus();
+    }
+
+    function connectSse() {
+      const es = new EventSource(`${API_BASE}/api/v1/tracking/events`);
+      const badge = document.getElementById('sseStatus');
+      es.onopen = () => { badge.textContent = 'SSE live'; badge.className = 'pill ok'; };
+      es.onerror = () => { badge.textContent = 'SSE reconnecting'; badge.className = 'pill warn'; };
+      es.onmessage = (ev) => {
+        if (!ev.data) return;
+        document.getElementById('copv2PayloadPreview').textContent = JSON.stringify(JSON.parse(ev.data), null, 2);
+        refreshStatus();
+      };
+    }
+
+    refreshStatus();
+    connectSse();
+    setInterval(refreshStatus, 4000);
+  </script>
+</body>
+</html>
