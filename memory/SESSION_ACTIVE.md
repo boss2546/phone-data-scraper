@@ -1,5 +1,11 @@
 ## Facebook Scraper Studio - 50-Post Deep Stability & Production Verification (2026-11-28 08:33)
 - **สถานะ**: ผ่านการทดสอบ Stress Test ต่อเนื่อง **50 โพสต์เต็มรูปแบบ** บนกลุ่ม Facebook จริง (`25423279427344018`) ในโหมดปลอดภัย (Safe Mode) สำเร็จสมบูรณ์ 100%!
+- **แก้ไขปัญหาค้างที่โพสต์ #89 (Fix Post #89 Freeze & Watchdog)**:
+  1. **Post Watchdog Timeout**: ครอบ `Promise.race` จำกัดเวลาสูงสุด 40 วินาที/โพสต์ หากโพสต์ใดเกิด Network Delay หรือ Modal ติดขัด ระบบจะตัดข้ามไปโพสต์ถัดไปทันที ไม่ทำให้ค้างคา
+  2. **Modal Backdrop & Escape Fallback**: เพิ่มการส่ง `Escape` ทั้งบน Modal, Document และ Window พร้อมปลดล็อก `document.body.style.overflow = ""` ป้องกันฟีดล็อก
+  3. **Engagement Button Filter**: คัดกรองปุ่มสถิติโพสต์ (เช่น `13 ความคิดเห็น`) ออกจากปุ่มขยายคอมเมนต์ เพื่อไม่ให้กดซ้ำจนเบราว์เซอร์หน่วง
+  4. **DOM Layout Thrashing Fix**: ปรับ `scrollInsideModalContainer` จากเดิมที่ลูป query `div` หลายพันตัว ให้ส่องเฉพาะแท็ก Scroll Container หลัก ไม่กิน RAM ไม่ค้างเธรด
+  5. **Permalink Trap Fix**: จดจำ `initialIsPermalink` ตั้งแต่เริ่มรันฟีด ป้องกันไม่ให้การเปลี่ยน URL ของ Facebook Single-Page App เผลอสั่งหยุดลูปกลางคัน
 - **สถิติความเสถียรจริง (Real Facebook Production Run)**:
   - **โพสต์ที่เก็บได้**: **50 / 50 โพสต์ครบถ้วน** (ไม่มีตกหล่น, เรียงตามลำดับ DOM, 0 skipped, 0 duplicate)
   - **คอมเมนต์ที่ดึงได้**: **448 คอมเมนต์** (รวมคอมเมนต์ระดับลึก, การตอบกลับ, และสลับโหมด "ความคิดเห็นทั้งหมด" ครบถ้วน)

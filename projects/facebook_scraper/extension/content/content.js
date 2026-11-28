@@ -216,13 +216,21 @@
 
     const trigger =
       candidates.find((c) => /ดูความคิดเห็นเพิ่มเติม|ดูความคิดเห็นทั้งหมด|ดูคำตอบเพิ่มเติม|View more comments|View all comments/i.test((c.textContent || "") + " " + (c.getAttribute("aria-label") || ""))) ||
-      candidates.find((c) => /\d+\s*(?:ความคิดเห็น|comments?|คำตอบ)|(?:ความคิดเห็น|คำตอบ)\s*\d+/i.test((c.textContent || "") + " " + (c.getAttribute("aria-label") || ""))) ||
-      candidates[0];
+      candidates.find((c) => /\d+\s*(?:ความคิดเห็น|comments?|คำตอบ)|(?:ความคิดเห็น|คำตอบ)\s*\d+/i.test((c.textContent || "") + " " + (c.getAttribute("aria-label") || "")));
 
+    // STRICT: Never fall back to candidates[0]! If no comment trigger exists, do not click any random button!
     if (!trigger) return null;
 
     try {
       const clickTarget = trigger.closest('[role="button"], button') || trigger;
+      const anchor = clickTarget.closest("a[href]");
+      if (anchor) {
+        const rawHref = (anchor.getAttribute("href") || "").trim();
+        if (rawHref && rawHref !== "#" && !rawHref.startsWith("javascript:")) {
+          // It's a real navigation link! DO NOT CLICK!
+          return null;
+        }
+      }
       clickTarget.click();
     } catch (e) {}
 
@@ -245,29 +253,24 @@
   }
 
   async function closeAllNewDialogs(dialogsBefore, speed) {
-    const closeWait = speed === "fast" ? 120 : 650;
+    const closeWait = speed === "fast" ? 120 : 450;
     const clickedCloseBtns = new WeakSet();
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const openNewDialogs = Array.from(document.querySelectorAll('div[role="dialog"]')).filter(
-        (dlg) => !dialogsBefore.has(dlg) && isVisible(dlg)
-      );
-      if (openNewDialogs.length === 0) break;
 
-      // Close ONLY ONE dialog per step (innermost/topmost first) so paired React portal shells
-      // do not fire double history.back() calls in the same tick and pop off the group/Facebook!
-      const sortedDialogs = [...openNewDialogs].sort((a, b) => {
-        if (a.contains(b)) return -1;
-        if (b.contains(a)) return 1;
-        const ra = a.getBoundingClientRect();
-        const rb = b.getBoundingClientRect();
-        return rb.width * rb.height - ra.width * ra.height;
-      });
-      const targetDlg = sortedDialogs[sortedDialogs.length - 1];
+    const openNewDialogs = Array.from(document.querySelectorAll('div[role="dialog"]')).filter(
+      (dlg) => !dialogsBefore.has(dlg) && isVisible(dlg) && !isMessengerOrChatDialog(dlg)
+    );
+    if (openNewDialogs.length === 0) return;
 
+    // Check if Facebook pushed the URL to a permalink modal
+    const isPermalinkNow = /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname);
+
+    for (const targetDlg of openNewDialogs) {
       let clickedClose = false;
       const closeBtn = targetDlg.querySelector(
         '[aria-label="Close"], [aria-label="ปิด"], [role="button"][aria-label*="close" i], [role="button"][aria-label*="ปิด" i]'
       );
+
+      // Only click close button at most ONCE per dialog
       if (
         closeBtn &&
         !clickedCloseBtns.has(closeBtn) &&
@@ -282,23 +285,31 @@
 
       await sleep(closeWait);
 
-      // Re-check after React unmounts/closes overlays before deciding whether anything remains open
-      const stillOpen = Array.from(document.querySelectorAll('div[role="dialog"]')).some(
-        (dlg) => !dialogsBefore.has(dlg) && isVisible(dlg)
-      );
-      if (!stillOpen) break;
+      // If dialog is still visible
+      if (isVisible(targetDlg)) {
+        const stillPermalink = /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname);
+        if (!clickedClose && stillPermalink) {
+          // Send Escape ONCE only if permalink is still active and close button was not clicked
+          try {
+            targetDlg.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
+            );
+            targetDlg.dispatchEvent(
+              new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
+            );
+            await sleep(closeWait);
+          } catch (e) {}
+        }
 
-      // Dispatch Escape key to dismiss dialog if button click was swallowed
-      targetDlg.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
-      );
-      document.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
-      );
-      document.dispatchEvent(
-        new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
-      );
-      await sleep(closeWait);
+        // If STILL visible in DOM, physically dismiss via CSS without calling history.back() again!
+        // This is critical: it prevents history.back() from popping past the group/feed page!
+        if (isVisible(targetDlg)) {
+          try {
+            targetDlg.style.display = "none";
+            targetDlg.setAttribute("aria-hidden", "true");
+          } catch (e) {}
+        }
+      }
     }
 
     // Ensure body scroll is never locked by lingering Facebook modal backdrops
@@ -337,6 +348,22 @@
     const initialIsPermalink =
       /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname) ||
       /[?&](?:story_fbid|fbid)=/i.test(window.location.search);
+
+    const initialPathname = window.location.pathname;
+    const initialScopeSegment = initialPathname.split("/")[2] || initialPathname;
+
+    const onPopState = () => {
+      if (isRunning && initialPathname.includes("/groups/") && !window.location.pathname.includes(initialScopeSegment)) {
+        shouldAbort = true;
+        try {
+          chrome.runtime.sendMessage({
+            type: "SCRAPE_PROGRESS",
+            logEntry: `⚠️ ตรวจพบเบราว์เซอร์เปลี่ยนเส้นทางออกนอกกลุ่ม ระบบหยุดการทำงานและเก็บข้อมูลปลอดภัย`,
+          });
+        } catch (e) {}
+      }
+    };
+    window.addEventListener("popstate", onPopState);
 
     const pacing = {
       focusDelay: speed === "safe" ? 700 : speed === "slow" ? 500 : speed === "normal" ? 300 : 40,
@@ -724,6 +751,7 @@
     }
 
     isRunning = false;
+    window.removeEventListener("popstate", onPopState);
     const finishReason = loopError
       ? "error"
       : loginRequired

@@ -951,6 +951,23 @@ export function createServiceWorkerHandlers({
     }
   }
 
+  async function handleTabUpdated(tabId, changeInfo, tab) {
+    if (!changeInfo || !changeInfo.url) return;
+    const { sessionState } = await enqueueStorageOp(readAllStorage);
+    if (sessionState.tabId !== tabId || sessionState.status !== "running") return;
+
+    const newUrl = changeInfo.url;
+    const isFacebook = isFacebookUrl(newUrl);
+    const isLoginOrCheckpoint = isFacebook && (newUrl.includes("/login") || newUrl.includes("/checkpoint"));
+
+    if (!isFacebook || isLoginOrCheckpoint) {
+      await handleScrapeFinished({
+        reason: "navigated_away",
+        error: `แท็บเบราว์เซอร์เปลี่ยนเส้นทาง (${newUrl}) ระบบหยุดการทำงานและเก็บข้อมูลที่ดึงไว้เรียบร้อยแล้ว`,
+      });
+    }
+  }
+
   async function handleMessage(message, sender) {
     if (!message || typeof message.type !== "string") {
       return { ok: false, error: "Invalid message format" };
@@ -1025,6 +1042,10 @@ export function createServiceWorkerHandlers({
     chromeApi?.tabs?.onRemoved?.addListener((tabId) => {
       void handleTabRemoved(tabId);
     });
+
+    chromeApi?.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
+      void handleTabUpdated(tabId, changeInfo, tab);
+    });
   }
 
   return {
@@ -1044,6 +1065,7 @@ export function createServiceWorkerHandlers({
     handleScrapeFinished,
     handleAlarm,
     handleTabRemoved,
+    handleTabUpdated,
     handleMessage,
     registerListeners,
   };
