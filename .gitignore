@@ -34,6 +34,7 @@ npm-debug.log
 # Scraper Caches & Heavy Raw Screenshot Binaries (Manifests & Logos are tracked)
 projects/*/data/raw_html/
 projects/*/data/videos/
+projects/blackbox_to_copv2/data/captures/
 projects/apple_scraper/data/raw_html/
 projects/apple_scraper/data/videos/
 projects/app_store_scraper/data/app_screenshots/*/screenshot_*.png

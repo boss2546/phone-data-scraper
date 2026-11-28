@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Facebook Scraper Studio</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <div class="panel-container">
+    <!-- Header -->
+    <header class="panel-header">
+      <div class="brand">
+        <span class="brand-icon">📘</span>
+        <div class="brand-text">
+          <h1>Facebook Scraper Studio</h1>
+          <p class="subtitle">GraphQL & Post Intelligence Suite</p>
+        </div>
+      </div>
+      <div class="badge" id="session-badge">IDLE</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="panel-main">
+      <!-- 1. Stop Conditions -->
+      <section class="config-card" role="region" aria-label="เงื่อนไขหยุด (Stop Conditions)">
+        <h2 class="card-title">🛑 เงื่อนไขการหยุด (Stop Mode)</h2>
+        <div class="radio-group">
+          <label class="radio-label">
+            <input type="radio" name="stopMode" value="count" id="mode-count" checked>
+            <span>จำนวนโพสต์ (Post count)</span>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="stopMode" value="end" id="mode-end">
+            <span>จนหมด (End of feed)</span>
+          </label>
+          <label class="radio-label">
+            <input type="radio" name="stopMode" value="date_range" id="mode-date">
+            <span>ช่วงเวลา (Date range)</span>
+          </label>
+        </div>
+
+        <div class="form-row" id="row-target-count">
+          <label for="target-count" class="field-label">เป้าหมายจำนวนโพสต์:</label>
+          <input type="number" id="target-count" min="1" max="10000" value="10" aria-label="จำนวนโพสต์ (Target posts)" class="input-number">
+        </div>
+
+        <div class="date-range-box" id="box-date-range">
+          <div class="form-row">
+            <label for="date-start" class="field-label">ตั้งแต่ (Start):</label>
+            <input type="datetime-local" id="date-start" aria-label="ตั้งแต่ (Start date)" class="input-datetime">
+          </div>
+          <div class="form-row checkbox-inline">
+            <label class="checkbox-label">
+              <input type="checkbox" id="date-now" checked aria-label="ปัจจุบัน (Up to now)">
+              <span>ถึงปัจจุบัน (Up to now)</span>
+            </label>
+          </div>
+          <div class="form-row" id="row-date-end" style="display: none;">
+            <label for="date-end" class="field-label">ถึง (End):</label>
+            <input type="datetime-local" id="date-end" aria-label="ถึง (End date)" class="input-datetime">
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Scraping Toggles -->
+      <section class="config-card" role="region" aria-label="ดึงข้อมูล (Scraping Toggles)">
+        <h2 class="card-title">🔍 สิ่งที่ต้องการดึง (Scraping Toggles)</h2>
+        <div class="toggles-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-comments" checked aria-label="ความคิดเห็น (Comments)">
+            <span>ความคิดเห็น (Comments)</span>
+          </label>
+          <label class="checkbox-label sub-toggle">
+            <input type="checkbox" id="toggle-nested-replies" checked aria-label="ตอบกลับ (Nested replies)">
+            <span>ตอบกลับย่อย (Replies)</span>
+          </label>
+          <label class="checkbox-label sub-toggle">
+            <input type="checkbox" id="toggle-all-comments" checked aria-label="คอมเมนต์ทั้งหมด (All comments)">
+            <span>สลับเป็นคอมเมนต์ทั้งหมด</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-images" checked aria-label="รูปภาพ (Images)">
+            <span>รูปภาพ (Images)</span>
+          </label>
+          <label class="checkbox-label sub-toggle">
+            <input type="checkbox" id="toggle-photo-viewer" checked aria-label="เปิดดูอัลบั้ม (Photo viewer album)">
+            <span>เปิดดูอัลบั้ม (+N Photos)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-videos" checked aria-label="วิดีโอ (Videos)">
+            <span>วิดีโอ (Videos)</span>
+          </label>
+          <label class="checkbox-label sub-toggle">
+            <input type="checkbox" id="toggle-download-videos" checked aria-label="ดาวน์โหลดวิดีโอ (Download direct videos)">
+            <span>ดาวน์โหลด MP4 โดยตรง</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggle-links" checked aria-label="ลิงก์ (Links)">
+            <span>ลิงก์ภายนอก (Links)</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 3. Advanced Options -->
+      <section class="config-card" role="region" aria-label="ตัวเลือก (Advanced Options)">
+        <h2 class="card-title">⚙️ ตัวเลือกขั้นสูง (Options)</h2>
+        <div class="options-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-author" checked aria-label="Author metadata">
+            <span>ข้อมูลผู้โพสต์ (Author Info)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-timestamps" checked aria-label="Exact timestamps">
+            <span>เวลาโพสต์แบบละเอียด</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-engagement" checked aria-label="Engagement stats">
+            <span>ยอด Reactions / Shares</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-context" checked aria-label="Context flags (Pinned)">
+            <span>ป้ายกำกับ (เช่น โพสต์ปักหมุด)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="opt-dedup" checked aria-label="Deduplicate session">
+            <span>ป้องกันโพสต์ซ้ำ (Deduplicate)</span>
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label for="opt-max-comments" class="field-label">จำกัดคอมเมนต์/โพสต์ (0 = ไม่จำกัด):</label>
+          <input type="number" id="opt-max-comments" min="0" value="0" aria-label="Max comment cap" class="input-number">
+        </div>
+
+        <div class="form-row">
+          <label for="opt-scroll-speed" class="field-label">ความเร็วในการเลื่อนหน้าจอ:</label>
+          <select id="opt-scroll-speed" aria-label="Scroll speed" class="input-select">
+            <option value="safe" selected>ปลอดภัย / ช้าทีละโพสต์ (Safe - แนะนำ)</option>
+            <option value="slow">ช้า (Slow)</option>
+            <option value="normal">ปานกลาง (Normal)</option>
+            <option value="fast">เร็ว (Fast)</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- 4. Export Formats -->
+      <section class="config-card" role="region" aria-label="ส่งออก (Export Formats)">
+        <h2 class="card-title">📦 รูปแบบการส่งออก (Export Formats)</h2>
+        <div class="export-grid">
+          <label class="checkbox-label">
+            <input type="checkbox" id="export-zip" checked aria-label="Combined All (.zip)">
+            <span><strong>แพ็กเกจรวมทั้งหมด (.zip)</strong></span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="export-xlsx" aria-label="Excel (.xlsx)">
+            <span>ไฟล์ Excel (.xlsx) 4 แผ่นงาน</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="export-json" aria-label="JSON (.json)">
+            <span>ไฟล์ข้อมูลคลีน (.json)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="export-images" aria-label="รูปภาพ (Images)">
+            <span>โฟลเดอร์รูปภาพความละเอียดสูง</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="export-videos" aria-label="วิดีโอ (Videos)">
+            <span>โฟลเดอร์วิดีโอ MP4</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Action Buttons -->
+      <div class="action-buttons-bar">
+        <button id="btn-start" class="btn btn-primary" type="button">เริ่ม (Start)</button>
+        <button id="btn-pause" class="btn btn-warning" type="button" disabled>พัก (Pause)</button>
+        <button id="btn-resume" class="btn btn-success" type="button" style="display: none;">ทำต่อ (Resume)</button>
+        <button id="btn-stop" class="btn btn-danger" type="button" disabled>หยุด (Stop)</button>
+        <button id="btn-clear" class="btn btn-ghost" type="button">ล้าง (Clear)</button>
+        <button id="btn-export" class="btn btn-export" type="button" disabled>ส่งออก (Export)</button>
+      </div>
+
+      <!-- Telemetry & Live Logs -->
+      <section class="telemetry-card">
+        <div class="telemetry-header">
+          <h2 class="card-title">📊 สถิติแบบเรียลไทม์</h2>
+          <div role="status" id="status-display" class="status-indicator">idle</div>
+        </div>
+        <div class="stats-counters">
+          <div class="stat-pill">
+            <span class="stat-label">โพสต์:</span>
+            <span class="stat-value" id="stat-posts">0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">คอมเมนต์:</span>
+            <span class="stat-value" id="stat-comments">0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">รูปภาพ:</span>
+            <span class="stat-value" id="stat-images">0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">วิดีโอ:</span>
+            <span class="stat-value" id="stat-videos">0</span>
+          </div>
+        </div>
+        <div class="log-container">
+          <div role="log" id="log-display" class="log-content">ระบบพร้อมทำงาน กด 'เริ่ม' เพื่อดึงข้อมูล</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

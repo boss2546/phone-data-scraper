@@ -1,20 +1,30 @@
-# 🎯 Active Session Context: ยกระดับโมดูลที่ 14 `form_api_interceptor` สู่ v1.3.0 (Zero-Freeze & Complete Capture)
+## Facebook Scraper Studio - 50-Post Deep Stability & Production Verification (2026-11-28 08:33)
+- **สถานะ**: ผ่านการทดสอบ Stress Test ต่อเนื่อง **50 โพสต์เต็มรูปแบบ** บนกลุ่ม Facebook จริง (`25423279427344018`) ในโหมดปลอดภัย (Safe Mode) สำเร็จสมบูรณ์ 100%!
+- **สถิติความเสถียรจริง (Real Facebook Production Run)**:
+  - **โพสต์ที่เก็บได้**: **50 / 50 โพสต์ครบถ้วน** (ไม่มีตกหล่น, เรียงตามลำดับ DOM, 0 skipped, 0 duplicate)
+  - **คอมเมนต์ที่ดึงได้**: **448 คอมเมนต์** (รวมคอมเมนต์ระดับลึก, การตอบกลับ, และสลับโหมด "ความคิดเห็นทั้งหมด" ครบถ้วน)
+  - **รูปภาพที่ดาวน์โหลดจริง**: **201 รูปภาพ** (ทั้งรูปโพสต์หลักและรูปในคอมเมนต์ `cmt_*_img_*.jpg`, ล้มเหลว 0)
+  - **วิดีโอที่เก็บได้**: 0 (กลุ่มนี้โพสต์ทั้ง 50 โพสต์เป็นข้อความและรูปภาพทั้งหมด)
+  - **เวลาที่ใช้ทั้งหมด**: 590 วินาที (~9.8 นาที หรือเฉลี่ย ~11 วินาที/โพสต์รวมเปิดอ่านคอมเมนต์และโหลดภาพ)
+  - **ความเสถียรของเบราว์เซอร์**: 0 Crash, 0 Memory Leak, 0 Freeze, ปิด Modal โพสต์เรียบร้อยทุกครั้ง ไม่โดนกล่องแชทแย่ง
+- **หลักฐานและไฟล์ที่ส่งออกให้ผู้ใช้**:
+  - โฟลเดอร์แตกไฟล์พร้อมใช้งาน: `/Users/meuu/Downloads/facebook_group_50posts_verified/` (`data.json`, `workbook.xlsx`, `media/images/` 201 ไฟล์)
+  - แพ็กเกจ ZIP สมบูรณ์: `/Users/meuu/Downloads/facebook_group_50posts_verified.zip` (14MB)
+  - คลิปวิดีโอบันทึกหน้าจอจริงต่อเนื่อง 50 โพสต์: `real_group_50posts_test.mp4` (8m 43s, 45MB)
+  - ภาพหน้าจอ Sidepanel: `real_group_50posts_summary.png`
 
-- **Active Goal**: ยกระดับ Chrome Extension และชุด Python Automation ให้ทำงานเสถียร 100% ไม่มีวันค้างตอนกดหยุด เก็บข้อมูลได้ครบถ้วนทุกกรณีจริง (Multi-page, Iframe, React/MUI, ContentEditable, `fetch(Request)`, `XHR`, `sendBeacon`, Multi-Origin Cookies) และส่งต่อทำงานได้หลากหลาย (AI Prompt, Python Requests + Retry, Batch CSV Importer, Playwright, cURL, Node.js)
-- **Current State (v1.3.0 Upgrades)**:
-  1. **Zero-Freeze Architecture (`service-worker.js` + `manifest.json` v1.3.0)**:
-     - เพิ่มสิทธิ์ `"unlimitedStorage"` + คิวเขียนข้อมูลแบบ Atomic + Debounce Flush (`250ms`) + Auto-Prune ป้องกัน `QuotaExceededError`
-     - `STOP_RECORDING` แบบ Crash-Proof: ปรับ `isRecording = false` และเคลียร์ป้าย `REC` ทันที ไม่รอแท็บหลับ/Webhook พร้อม Timeout 3 วินาทีและปุ่ม **`🔄 รีเซ็ตสถานะ`** ฉุกเฉิน
-     - หน้า UI ใช้ Dirty-Checking + `chrome.storage.onChanged` ลดการวาด DOM ซ้ำซ้อน
-  2. **Complete Capture (`inject-interceptor.js` + `content.js` with `all_frames: true`)**:
-     - รองรับ `fetch(new Request(...))` (Clone ก่อน Consume), `XMLHttpRequest` (Binary-safe `responseType`), และ `navigator.sendBeacon`
-     - เก็บข้อมูลสูงสุด 500 KB/รายการ คงโครงสร้าง JSON จริง + รองรับ 500 API/เซสชัน + ตรวจจับ SSE โดยไม่ค้าง
-     - ผสานฟอร์มข้ามหน้า/ข้าม Step/ข้าม `<iframe>` (`mergeFormFields`) + รองรับ React Controlled Inputs, `<select>`, `contenteditable`, `<form submit>`, และ `pagehide`
-     - สกัด Bearer Token สดทันทีระหว่างบันทึก + เก็บ Cookies จากทุก Origin ของ API ปลายทาง
-  3. **Versatile Codegen & Export**:
-     - แก้ไข JS-to-Python Literal Conversion (`toPythonLiteral`) ให้โค้ด Python รันผ่าน 100% ไม่มี `true/false/null` SyntaxError
-     - เพิ่ม **Batch CSV Importer**, คัดลอก **Full Response**, โหลด **Full Session JSON** และ **Master AI Prompt** แบบ Deduplicate & Prioritize
-- **Verification**:
-  - ชุดทดสอบ `tests/test_suite.py` + Real Chromium Browser E2E (โหลด Extension จริง) พร้อมตรวจสอบหลังแก้ไขล่าสุด
-- **Blockers**: ไม่มี
-- **Next Action**: บอสกด Reload Extension ที่ `chrome://extensions/` เพื่อใช้งาน v1.3.0 ได้ทันที 💖✨
+
+- **Active Goal**: เชื่อมข้อมูลพิกัดกำลังพลจากระบบ `MIMS Ranger` + กล่องดำ `Wayren HUB` (+ วิทยุอนาล็อก/ICOM ช่อง `AD1/AD2` `VoxWave`) เข้าสู่ระบบ `COPv2` (`jdsp-web` / `:8096`) โดยใช้วิธีรับจากประตูข้อมูลของ MIMS/Wayren โดยตรง (ไม่ใช้วิธีอ่านหน้าจอ)
+- **Completed Today (2026-11-27)**:
+  1. **LAN ตรง ORICO `PW11-10P` (ปิด Wi-Fi)**: `SM-G766B (eth0: 192.168.99.2)` <-> `MacBook (en10: 192.168.99.1)` รับ `CoT (43211)` + `ASPIS (43210)` จริง (`0% loss`, `1.4-1.8 ms`).
+  2. **ค้นพบ Console Wayren & สเปกฮาร์ดแวร์**: พบ `Wayren Singularity SDK` (`Licensed`) ใน `MIMS > Plugin Wayren Network`, ส่องพอร์ตจริง `17070` (Settings REST/WS), `8083` (`gRPC: ok`), `8084` (`REST: initializing` / 404), `14555`, และอ่านเอกสารครบ 5 ฉบับ (`Datasheet-HUB-v3_3`, `Eng/TH คู่มือ Blackbox`, `THEON`, `MIMS OPMAN V2` 172 หน้า, สไลด์ `ATAK_MIMS_COPv2`).
+  3. **พัฒนา `projects/mims_copv2_android` (`v1.0.0 -> v2.0.2`)**: UI มืดทางการทหาร (ไร้ Emoji), JUnit `8/8 PASS (0.047s)`, แยกรุ่น `Standard` (ผ่าน Play Protect Android 16 บน `SM-G766B` สำเร็จ, รัน `PID 16036`) และ `FullScreen` (สำรอง). อ่าน `/sdcard/MIMS Ranger/lastKnownPositions/lastKnownPositions.xml` (`Test01`) ส่ง HTTP ผ่าน Wi-Fi `192.168.1.118 -> 192.168.1.157:8097` สำเร็จจริง (`1,500 / 1,500` packets on Mac `:8097`).
+  4. **Verification Snapshot (`18:43`)**: `blackbox_to_copv2` unit tests `6/6 OK (1.071s)`; Mac ingest daemon `task-1302` running healthy on `:8097`.
+- **Pending / Blockers (Next Session)**:
+  1. รอสายวิทยุ `AD1/AD2` 12 เข็มสำหรับวิทยุ `ICOM` ของหน่วยจำนวน 2 เส้น + หัวแปลง `USB-A <-> USB-C` (จากพี่อั๋น / 168 ลักกี้ เทรด).
+  2. รอเอกสาร `Wayren Singularity SDK` (`.proto` `:8083` / REST `:8084`) และวิธีเปิดให้ `MIMS/ULS` Forward พิกัด `Blue Force` ของเพื่อนออก `CoT/ASPIS/Export` โดยตรง (ไม่ใช้วิธีอ่านหน้าจอ).
+  3. เปิดเซิร์ฟเวอร์ `COPv2 (:8096)` เพื่อทดสอบส่งข้อมูลจาก `:8097 -> :8096` ขึ้นแผนที่จริง (`jdsp-web`).
+- **Updated Deliverables**:
+  - `projects/blackbox_to_copv2/SESSION_REPORT_2026-11-27.md`
+  - `/Users/meuu/Desktop/Blackbox_MIMS_COPv2_Handover_2026-11-27.pdf`
+  - `/Users/meuu/Desktop/MIMS-COPv2-Forwarder-v2.0.2-Standard.apk` & `...-FullScreen.apk`
