@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Facebook Scraper Studio",
   "short_name": "FBScraper",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Standalone in-browser Facebook post, media, and comment scraper for Groups, Pages, and Profiles with linked JSON, Excel (.xlsx), and ZIP exports.",
   "icons": {
     "16": "icons/icon-16.png",

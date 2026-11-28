@@ -72,7 +72,8 @@
     if (!isDialog) return false;
 
     let scrolled = false;
-    const candidates = [containerEl, ...Array.from(containerEl.querySelectorAll("div"))];
+    const parentDlg = containerEl.closest ? containerEl.closest('div[role="dialog"]') : null;
+    const candidates = [containerEl, ...(parentDlg ? [parentDlg] : []), ...Array.from(containerEl.querySelectorAll("div"))];
     for (const el of candidates) {
       if (el.scrollHeight > el.clientHeight + 24) {
         const beforeTop = el.scrollTop;

@@ -474,11 +474,12 @@
 
       // 3. Open post comments / modal if needed
       let openedModal = null;
-      if (config.toggles?.comments !== false) {
+      const isAlreadyInDialog = Boolean(targetArticle.closest('div[role="dialog"]'));
+      if (config.toggles?.comments !== false && !isAlreadyInDialog) {
         openedModal = await tryOpenPostComments(targetArticle, speed, dialogsBefore);
       }
 
-      let activeContainer = openedModal || targetArticle;
+      let activeContainer = openedModal || targetArticle.closest('div[role="dialog"]') || targetArticle;
       if (openedModal) {
         await window.FbCommentExpander.expandSeeMore(openedModal);
       }
@@ -652,7 +653,17 @@
         logEntry: `✅ เก็บโพสต์ #${extractedCount} เสร็จแล้ว (${postRecord.author}) | คอมเมนต์: ${comments.length} | รูป: ${stagedImages.length} -> ปิดและไปโพสต์ถัดไป`,
       });
 
-      // 11. Check Target Count Stop
+      // 11. Check Target Count Stop or Permalink Stop
+      const isPermalink = /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname) || /[?&](?:story_fbid|fbid)=/i.test(window.location.search);
+      if (isPermalink) {
+        await chrome.runtime.sendMessage({
+          type: "SCRAPE_PROGRESS",
+          logEntry: `🎉 ดึงข้อมูลโพสต์เฉพาะลิงก์ (Permalink) เรียบร้อยสมบูรณ์แล้ว`,
+        });
+        shouldAbort = true;
+        break;
+      }
+
       if (stopMode === "count" && extractedCount >= targetCount) {
         await chrome.runtime.sendMessage({
           type: "SCRAPE_PROGRESS",

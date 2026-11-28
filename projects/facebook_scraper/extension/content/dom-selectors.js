@@ -122,8 +122,18 @@
   }
 
   function findPostElements() {
+    const isPermalink = /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname) || /[?&](?:story_fbid|fbid)=/i.test(window.location.search);
+    const permalinkDialog = isPermalink ? document.querySelector('div[role="dialog"]') : null;
+
     const articles = Array.from(document.querySelectorAll('div[role="article"]'));
     const validArticles = articles.filter((art) => {
+      // If on a permalink page and inside the permalink dialog, ALLOW IT!
+      if (isPermalink && permalinkDialog && permalinkDialog.contains(art)) {
+        if (art.closest('.comments-section, .comment-node, [role="menu"]')) return false;
+        if (art.getAttribute("aria-label") && /ความคิดเห็น|comment|ตอบกลับ|reply/i.test(art.getAttribute("aria-label"))) return false;
+        return true;
+      }
+
       // Never pick comment/post clones rendered inside modal dialogs as new feed posts
       if (art.closest('[role="dialog"]')) return false;
       // Filter out comments acting as role="article"
@@ -142,6 +152,16 @@
       if (!hasContent) return false;
       return true;
     });
+
+    if (isPermalink && permalinkDialog) {
+      validArticles.sort((a, b) => {
+        const aIn = permalinkDialog.contains(a);
+        const bIn = permalinkDialog.contains(b);
+        if (aIn && !bIn) return -1;
+        if (!aIn && bIn) return 1;
+        return 0;
+      });
+    }
 
     if (validArticles.length > 0) return validArticles;
 
