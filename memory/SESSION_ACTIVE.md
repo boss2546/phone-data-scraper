@@ -12,6 +12,8 @@
   - แพ็กเกจ ZIP สมบูรณ์: `/Users/meuu/Downloads/facebook_group_50posts_verified.zip` (14MB)
   - คลิปวิดีโอบันทึกหน้าจอจริงต่อเนื่อง 50 โพสต์: `real_group_50posts_test.mp4` (8m 43s, 45MB)
   - ภาพหน้าจอ Sidepanel: `real_group_50posts_summary.png`
+  - **คลิปวิดีโอพรีเซนเทชัน 20 วินาที (1080p HD)**: `facebook_scraper_v2_showcase_20s.mp4` (20.0s, 30 FPS, ภาพถ่ายจริง + เสียงพากย์ไทยระดับสตูดิโอ + Glassmorphism UI)
+
 
 
 - **Active Goal**: เชื่อมข้อมูลพิกัดกำลังพลจากระบบ `MIMS Ranger` + กล่องดำ `Wayren HUB` (+ วิทยุอนาล็อก/ICOM ช่อง `AD1/AD2` `VoxWave`) เข้าสู่ระบบ `COPv2` (`jdsp-web` / `:8096`) โดยใช้วิธีรับจากประตูข้อมูลของ MIMS/Wayren โดยตรง (ไม่ใช้วิธีอ่านหน้าจอ)
