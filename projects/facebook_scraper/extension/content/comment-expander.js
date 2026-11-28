@@ -73,11 +73,25 @@
 
     let scrolled = false;
     const parentDlg = containerEl.closest ? containerEl.closest('div[role="dialog"]') : null;
-    const candidates = [containerEl, ...(parentDlg ? [parentDlg] : []), ...Array.from(containerEl.querySelectorAll("div"))];
-    for (const el of candidates) {
-      if (el.scrollHeight > el.clientHeight + 24) {
+    const candidateSet = new Set([
+      containerEl,
+      ...(parentDlg ? [parentDlg] : []),
+      ...Array.from(containerEl.children || [])
+    ]);
+
+    // Fast targeted lookup for scroll containers to prevent layout thrashing across thousands of divs
+    const scrollNodes = containerEl.querySelectorAll?.('[role="feed"], [tabindex="-1"], [data-visualcompletion]') || [];
+    for (let i = 0; i < Math.min(scrollNodes.length, 12); i++) {
+      candidateSet.add(scrollNodes[i]);
+    }
+
+    for (const el of candidateSet) {
+      if (!el || typeof el.getBoundingClientRect !== "function") continue;
+      const sh = el.scrollHeight;
+      const ch = el.clientHeight;
+      if (sh > ch + 24) {
         const beforeTop = el.scrollTop;
-        el.scrollTop = Math.min(el.scrollHeight, beforeTop + Math.max(300, Math.floor(el.clientHeight * 0.75)));
+        el.scrollTop = Math.min(sh, beforeTop + Math.max(300, Math.floor(ch * 0.75)));
         if (el.scrollTop > beforeTop) {
           scrolled = true;
         }
@@ -227,6 +241,10 @@
         if (/ถูกใจ|like|แชร์|share|ความรู้สึก|สติกเกอร์|emoji|gif|อวาตาร์/i.test(aria) && !/ความคิดเห็น|คำตอบ/i.test(aria)) {
           return false;
         }
+        // Exclude post engagement bar counter and comment input box triggers
+        if (/แสดงความคิดเห็นต่อโพสต์|comment on post/i.test(aria)) return false;
+        if (/^\s*\d+\s*(?:ความคิดเห็น|comments?)\s*$/i.test(txt)) return false;
+
         return (
           combined.includes("View more comments") ||
           combined.includes("ดูความคิดเห็นเพิ่มเติม") ||
@@ -242,7 +260,8 @@
           combined.includes("ดูความคิดเห็นอีก") ||
           combined.includes("ดูความคิดเห็นทั้งหมด") ||
           /ดูอีก\s*\d+\s*(?:ความคิดเห็น|คำตอบ)/i.test(combined) ||
-          /\d+\s*(?:คำตอบ|ความคิดเห็น)/i.test(combined) ||
+          /(?:ดู|view|more)\s*(?:อีก)?\s*\d+\s*(?:ความคิดเห็น|คำตอบ|comments?|answers?)/i.test(combined) ||
+          /(?:ความคิดเห็น|คำตอบ)\s*(?:ก่อนหน้า|เพิ่มเติม|ทั้งหมด)/i.test(combined) ||
           /view\s+\d+\s+more\s+(?:comments?|answers?)/i.test(combined) ||
           /view\s+all\s+(?:comments?|answers?)/i.test(combined) ||
           /view\s+more\s+(?:comments?|answers?)/i.test(combined)

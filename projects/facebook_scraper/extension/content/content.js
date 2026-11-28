@@ -288,16 +288,25 @@
       );
       if (!stillOpen) break;
 
-      if (!clickedClose) {
-        document.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
-        );
-        document.dispatchEvent(
-          new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
-        );
-        await sleep(closeWait);
-      }
+      // Dispatch Escape key to dismiss dialog if button click was swallowed
+      targetDlg.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
+      );
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
+      );
+      document.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })
+      );
+      await sleep(closeWait);
     }
+
+    // Ensure body scroll is never locked by lingering Facebook modal backdrops
+    try {
+      if (document.body && document.body.style.overflow === "hidden") {
+        document.body.style.overflow = "";
+      }
+    } catch (e) {}
   }
 
   async function focusPostSmoothly(articleEl, speed) {
@@ -325,6 +334,9 @@
     const stopMode = config.stopMode || "count";
     const targetCount = config.targetCount || 10;
     const speed = config.options?.scrollSpeed || "safe";
+    const initialIsPermalink =
+      /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname) ||
+      /[?&](?:story_fbid|fbid)=/i.test(window.location.search);
 
     const pacing = {
       focusDelay: speed === "safe" ? 700 : speed === "slow" ? 500 : speed === "normal" ? 300 : 40,
@@ -454,208 +466,232 @@
         continue;
       }
 
-      // Process this ONE post sequentially from start to finish before advancing
+      // Process this ONE post sequentially with Watchdog timeout protection
       idleScrollCount = 0;
       processedElements.add(targetArticle);
       const currentPostIndex = extractedCount + 1;
       const dialogsBefore = new Set(document.querySelectorAll('div[role="dialog"]'));
 
-      // 1. Focus smoothly on this single post
-      await focusPostSmoothly(targetArticle, speed);
-      await sleep(pacing.focusDelay);
+      const POST_WATCHDOG_MS = speed === "safe" || speed === "slow" ? 42000 : 25000;
+      let watchdogTimer = null;
 
-      await chrome.runtime.sendMessage({
-        type: "SCRAPE_PROGRESS",
-        logEntry: `🎯 [โพสต์ที่ #${currentPostIndex}] กำลังเปิดอ่านเนื้อหาและคอมเมนต์...`,
-      });
+      try {
+        await Promise.race([
+          (async () => {
+            // 1. Focus smoothly on this single post
+            await focusPostSmoothly(targetArticle, speed);
+            await sleep(pacing.focusDelay);
 
-      // 2. Expand "See more" text on post body
-      await window.FbCommentExpander.expandSeeMore(targetArticle);
+            await chrome.runtime.sendMessage({
+              type: "SCRAPE_PROGRESS",
+              logEntry: `🎯 [โพสต์ที่ #${currentPostIndex}] กำลังเปิดอ่านเนื้อหาและคอมเมนต์...`,
+            });
 
-      // 3. Open post comments / modal if needed
-      let openedModal = null;
-      const isAlreadyInDialog = Boolean(targetArticle.closest('div[role="dialog"]'));
-      if (config.toggles?.comments !== false && !isAlreadyInDialog) {
-        openedModal = await tryOpenPostComments(targetArticle, speed, dialogsBefore);
-      }
+            // 2. Expand "See more" text on post body
+            await window.FbCommentExpander.expandSeeMore(targetArticle);
 
-      let activeContainer = openedModal || targetArticle.closest('div[role="dialog"]') || targetArticle;
-      if (openedModal) {
-        await window.FbCommentExpander.expandSeeMore(openedModal);
-      }
-
-      // 4. Expand comments (All comments, modal scroll, pagination, replies)
-      if (config.toggles?.comments !== false) {
-        const updatedContainer = await window.FbCommentExpander.expandAllCommentsAndReplies(
-          activeContainer,
-          config,
-          dialogsBefore
-        );
-        if (updatedContainer && updatedContainer !== activeContainer) {
-          activeContainer = updatedContainer;
-          openedModal = updatedContainer.matches?.('div[role="dialog"]') ? updatedContainer : openedModal;
-        }
-      }
-
-      // Detect any dialog that opened during comment expansion
-      if (!openedModal) {
-        const midModal = findNewlyOpenedDialog(dialogsBefore);
-        if (midModal) {
-          openedModal = midModal;
-          activeContainer = midModal;
-          await window.FbCommentExpander.expandSeeMore(openedModal);
-        }
-      }
-
-      // 5. Extract Core Post Record
-      const postData = window.FbDomSelectors.extractPostRecord(
-        targetArticle,
-        currentPostIndex,
-        config,
-        targetPid ? graphqlCache[targetPid] : {},
-        openedModal
-      );
-      const resolvedPid = postData.post_id;
-      processedPostIds.add(resolvedPid);
-
-      // 6. Date Range Filtering
-      if (stopMode === "date_range" && postData.timestamp_iso) {
-        const postDate = new Date(postData.timestamp_iso);
-        if (startDate && postDate < startDate) {
-          if (!postData.is_pinned) {
-            consecutiveOlderCount += 1;
-            if (consecutiveOlderCount >= 2) {
-              await chrome.runtime.sendMessage({
-                type: "SCRAPE_PROGRESS",
-                logEntry: `⏹️ พบโพสต์เกินช่วงเวลาต่อเนื่อง 2 โพสต์ หยุดการดึงตามเงื่อนไข`,
-              });
-              shouldAbort = true;
+            // 3. Open post comments / modal if needed
+            let openedModal = null;
+            const isAlreadyInDialog = Boolean(targetArticle.closest('div[role="dialog"]'));
+            if (config.toggles?.comments !== false && !isAlreadyInDialog) {
+              openedModal = await tryOpenPostComments(targetArticle, speed, dialogsBefore);
             }
-          }
-          await closeAllNewDialogs(dialogsBefore, speed);
-          if (shouldAbort) break;
-          continue;
-        } else {
-          consecutiveOlderCount = 0;
-        }
 
-        if (endDate && postDate > endDate) {
-          await closeAllNewDialogs(dialogsBefore, speed);
-          continue;
-        }
-      }
+            let activeContainer = openedModal || targetArticle.closest('div[role="dialog"]') || targetArticle;
+            if (openedModal) {
+              await window.FbCommentExpander.expandSeeMore(openedModal);
+            }
 
-      // 7. Extract Comments FIRST while opened post modal is still open & intact
-      let comments = [];
-      if (config.toggles?.comments !== false) {
-        comments = window.FbCommentExpander.extractComments(
-          activeContainer,
-          currentPostIndex,
-          resolvedPid,
-          config
-        );
-        if (comments.length === 0 && openedModal && activeContainer !== targetArticle) {
-          comments = window.FbCommentExpander.extractComments(
-            targetArticle,
-            currentPostIndex,
-            resolvedPid,
-            config
-          );
-        }
+            // 4. Expand comments (All comments, modal scroll, pagination, replies)
+            if (config.toggles?.comments !== false) {
+              const updatedContainer = await window.FbCommentExpander.expandAllCommentsAndReplies(
+                activeContainer,
+                config,
+                dialogsBefore
+              );
+              if (updatedContainer && updatedContainer !== activeContainer) {
+                activeContainer = updatedContainer;
+                openedModal = updatedContainer.matches?.('div[role="dialog"]') ? updatedContainer : openedModal;
+              }
+            }
 
-        for (const cmt of comments) {
-          if (cmt.media?.images?.length) {
-            for (let mIdx = 0; mIdx < cmt.media.images.length; mIdx++) {
+            // Detect any dialog that opened during comment expansion
+            if (!openedModal) {
+              const midModal = findNewlyOpenedDialog(dialogsBefore);
+              if (midModal) {
+                openedModal = midModal;
+                activeContainer = midModal;
+                await window.FbCommentExpander.expandSeeMore(openedModal);
+              }
+            }
+
+            // 5. Extract Core Post Record
+            const postData = window.FbDomSelectors.extractPostRecord(
+              targetArticle,
+              currentPostIndex,
+              config,
+              targetPid ? graphqlCache[targetPid] : {},
+              openedModal
+            );
+            const resolvedPid = postData.post_id;
+            processedPostIds.add(resolvedPid);
+
+            // 6. Date Range Filtering
+            if (stopMode === "date_range" && postData.timestamp_iso) {
+              const postDate = new Date(postData.timestamp_iso);
+              if (startDate && postDate < startDate) {
+                if (!postData.is_pinned) {
+                  consecutiveOlderCount += 1;
+                  if (consecutiveOlderCount >= 2) {
+                    await chrome.runtime.sendMessage({
+                      type: "SCRAPE_PROGRESS",
+                      logEntry: `⏹️ พบโพสต์เกินช่วงเวลาต่อเนื่อง 2 โพสต์ หยุดการดึงตามเงื่อนไข`,
+                    });
+                    shouldAbort = true;
+                  }
+                }
+                await closeAllNewDialogs(dialogsBefore, speed);
+                return;
+              } else {
+                consecutiveOlderCount = 0;
+              }
+
+              if (endDate && postDate > endDate) {
+                await closeAllNewDialogs(dialogsBefore, speed);
+                return;
+              }
+            }
+
+            // 7. Extract Comments FIRST while opened post modal is still open & intact
+            let comments = [];
+            if (config.toggles?.comments !== false) {
+              comments = window.FbCommentExpander.extractComments(
+                activeContainer,
+                currentPostIndex,
+                resolvedPid,
+                config
+              );
+              if (comments.length === 0 && openedModal && activeContainer !== targetArticle) {
+                comments = window.FbCommentExpander.extractComments(
+                  targetArticle,
+                  currentPostIndex,
+                  resolvedPid,
+                  config
+                );
+              }
+
+              for (const cmt of comments) {
+                if (cmt.media?.images?.length) {
+                  for (let mIdx = 0; mIdx < cmt.media.images.length; mIdx++) {
+                    try {
+                      const fetchRes = await chrome.runtime.sendMessage({
+                        type: "FETCH_MEDIA_ITEM",
+                        mediaItem: cmt.media.images[mIdx],
+                      });
+                      if (fetchRes?.ok && fetchRes.mediaItem) {
+                        cmt.media.images[mIdx] = fetchRes.mediaItem;
+                      }
+                    } catch (e) {}
+                  }
+                }
+              }
+            }
+
+            // 8. Extract Media (images, lightbox +N, videos) across both opened container and article card
+            const secondaryMediaEl = activeContainer !== targetArticle ? targetArticle : openedModal;
+            const media = await window.FbMediaViewer.extractMedia(
+              activeContainer,
+              currentPostIndex,
+              resolvedPid,
+              config,
+              graphqlCache,
+              secondaryMediaEl
+            );
+
+            const stagedImages = [];
+            for (const img of media.images) {
               try {
                 const fetchRes = await chrome.runtime.sendMessage({
                   type: "FETCH_MEDIA_ITEM",
-                  mediaItem: cmt.media.images[mIdx],
+                  mediaItem: img,
                 });
                 if (fetchRes?.ok && fetchRes.mediaItem) {
-                  cmt.media.images[mIdx] = fetchRes.mediaItem;
+                  stagedImages.push(fetchRes.mediaItem);
+                } else {
+                  stagedImages.push(img);
                 }
-              } catch (e) {}
+              } catch (e) {
+                stagedImages.push(img);
+              }
             }
-          }
-        }
-      }
 
-      // 8. Extract Media (images, lightbox +N, videos) across both opened container and article card
-      const secondaryMediaEl = activeContainer !== targetArticle ? targetArticle : openedModal;
-      const media = await window.FbMediaViewer.extractMedia(
-        activeContainer,
-        currentPostIndex,
-        resolvedPid,
-        config,
-        graphqlCache,
-        secondaryMediaEl
-      );
+            const stagedVideos = [];
+            for (const vid of media.videos) {
+              if (vid.download_status === "downloaded") {
+                try {
+                  const fetchRes = await chrome.runtime.sendMessage({
+                    type: "FETCH_MEDIA_ITEM",
+                    mediaItem: vid,
+                  });
+                  if (fetchRes?.ok && fetchRes.mediaItem) {
+                    stagedVideos.push(fetchRes.mediaItem);
+                  } else {
+                    stagedVideos.push(vid);
+                  }
+                } catch (e) {
+                  stagedVideos.push(vid);
+                }
+              } else {
+                stagedVideos.push(vid);
+              }
+            }
 
-      const stagedImages = [];
-      for (const img of media.images) {
-        try {
-          const fetchRes = await chrome.runtime.sendMessage({
-            type: "FETCH_MEDIA_ITEM",
-            mediaItem: img,
-          });
-          if (fetchRes?.ok && fetchRes.mediaItem) {
-            stagedImages.push(fetchRes.mediaItem);
-          } else {
-            stagedImages.push(img);
-          }
-        } catch (e) {
-          stagedImages.push(img);
-        }
-      }
+            // 9. Close ALL modals/dialogs opened during this post before moving to next post
+            await closeAllNewDialogs(dialogsBefore, speed);
 
-      const stagedVideos = [];
-      for (const vid of media.videos) {
-        if (vid.download_status === "downloaded") {
-          try {
-            const fetchRes = await chrome.runtime.sendMessage({
-              type: "FETCH_MEDIA_ITEM",
-              mediaItem: vid,
+            // 10. Assemble & Save Full Post Record
+            const postRecord = {
+              ...postData,
+              media: {
+                images: stagedImages,
+                videos: stagedVideos,
+              },
+              comments: comments,
+            };
+
+            extractedCount += 1;
+            await chrome.runtime.sendMessage({
+              type: "POST_EXTRACTED",
+              postRecord,
             });
-            if (fetchRes?.ok && fetchRes.mediaItem) {
-              stagedVideos.push(fetchRes.mediaItem);
-            } else {
-              stagedVideos.push(vid);
-            }
-          } catch (e) {
-            stagedVideos.push(vid);
-          }
+
+            await chrome.runtime.sendMessage({
+              type: "SCRAPE_PROGRESS",
+              logEntry: `✅ เก็บโพสต์ #${extractedCount} เสร็จแล้ว (${postRecord.author}) | คอมเมนต์: ${comments.length} | รูป: ${stagedImages.length} -> ปิดและไปโพสต์ถัดไป`,
+            });
+          })(),
+          new Promise((_, reject) => {
+            watchdogTimer = setTimeout(() => {
+              reject(new Error("POST_WATCHDOG_TIMEOUT"));
+            }, POST_WATCHDOG_MS);
+          }),
+        ]);
+      } catch (postErr) {
+        if (postErr?.message === "POST_WATCHDOG_TIMEOUT") {
+          await chrome.runtime.sendMessage({
+            type: "SCRAPE_PROGRESS",
+            logEntry: `⚠️ [โพสต์ที่ #${currentPostIndex}] ใช้เวลาเกิน ${POST_WATCHDOG_MS / 1000}s ระบบตัดข้ามไปโพสต์ถัดไปเพื่อความต่อเนื่อง`,
+          });
         } else {
-          stagedVideos.push(vid);
+          throw postErr;
         }
+      } finally {
+        if (watchdogTimer) clearTimeout(watchdogTimer);
+        await closeAllNewDialogs(dialogsBefore, speed);
       }
-
-      // 9. Close ALL modals/dialogs opened during this post before moving to next post
-      await closeAllNewDialogs(dialogsBefore, speed);
-
-      // 10. Assemble & Save Full Post Record
-      const postRecord = {
-        ...postData,
-        media: {
-          images: stagedImages,
-          videos: stagedVideos,
-        },
-        comments: comments,
-      };
-
-      extractedCount += 1;
-      await chrome.runtime.sendMessage({
-        type: "POST_EXTRACTED",
-        postRecord,
-      });
-
-      await chrome.runtime.sendMessage({
-        type: "SCRAPE_PROGRESS",
-        logEntry: `✅ เก็บโพสต์ #${extractedCount} เสร็จแล้ว (${postRecord.author}) | คอมเมนต์: ${comments.length} | รูป: ${stagedImages.length} -> ปิดและไปโพสต์ถัดไป`,
-      });
 
       // 11. Check Target Count Stop or Permalink Stop
-      const isPermalink = /\/(?:permalink|posts|photo|videos|watch)\//i.test(window.location.pathname) || /[?&](?:story_fbid|fbid)=/i.test(window.location.search);
-      if (isPermalink) {
+      if (initialIsPermalink) {
         await chrome.runtime.sendMessage({
           type: "SCRAPE_PROGRESS",
           logEntry: `🎉 ดึงข้อมูลโพสต์เฉพาะลิงก์ (Permalink) เรียบร้อยสมบูรณ์แล้ว`,
