@@ -1,355 +1,898 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blackbox → COPv2 Live Bridge Inspector</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blackbox & MIMS Full-Spectrum Telemetry Console</title>
   <style>
     :root {
-      --bg: #0b1117;
-      --panel: #121b24;
-      --panel-2: #18232f;
-      --border: #253545;
-      --text: #e6edf3;
-      --muted: #8b9bb0;
+      --bg: #070c16;
+      --bg2: #0b1322;
+      --card: rgba(16, 25, 43, 0.88);
+      --card-solid: #10192b;
+      --border: #1e2d4a;
+      --border-hi: #2b426d;
+      --text: #e6eefc;
+      --muted: #8b9ec0;
       --accent: #38bdf8;
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #fb7185;
+      --purple: #a78bfa;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 420px at 12% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(800px 420px at 90% 0%, rgba(52, 211, 153, 0.08), transparent 55%),
+        var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.48;
+      font-size: 13px;
     }
     header {
-      padding: 16px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      padding: 12px 22px;
+      background: rgba(7, 12, 22, 0.86);
+      backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      background: var(--panel);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 14px;
       flex-wrap: wrap;
-      gap: 12px;
     }
-    header h1 { margin: 0; font-size: 18px; font-weight: 700; }
-    header small { color: var(--muted); display: block; margin-top: 2px; }
-    .container { max-width: 1380px; margin: 0 auto; padding: 20px 24px; display: grid; gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
-    .card {
-      background: var(--panel);
+    h1 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+    .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+    .stats-bar { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .stat-pill {
+      background: rgba(15, 23, 42, 0.9);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+    .stat-pill strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .stat-pill.active-xfer { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.1); color: var(--warn); }
+    .stat-pill.active-xfer strong { color: var(--warn); }
+    .dot-live {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
+      box-shadow: 0 0 8px var(--ok); display: inline-block;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    main { padding: 18px 22px 32px; max-width: 1480px; margin: 0 auto; display: grid; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
+    }
+    .card.highlight { border-color: rgba(251, 191, 36, 0.45); background: linear-gradient(180deg, rgba(251, 191, 36, 0.06), rgba(16, 25, 43, 0.9)); }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 1020px) { .grid-2 { grid-template-columns: 1fr; } }
     .pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
-      background: var(--panel-2);
       border: 1px solid var(--border);
-      margin: 2px 4px 2px 0;
+      background: #0c1424;
     }
-    .pill.ok { color: var(--green); border-color: rgba(52,211,153,.35); }
-    .pill.warn { color: var(--amber); border-color: rgba(251,191,36,.35); }
-    .pill.err { color: var(--red); border-color: rgba(248,113,113,.35); }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-    input[type="text"] {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 10px;
-      font-size: 13px;
-      flex: 1;
-      min-width: 160px;
+    .ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+    .warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+    .err { color: var(--err); border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.08); }
+    .info { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); }
+    .purple { color: var(--purple); border-color: rgba(167, 139, 250, 0.35); background: rgba(167, 139, 250, 0.08); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; }
+    .muted { color: var(--muted); }
+    .row-wrap { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    /* Progress Transfers */
+    .xfer-list { display: grid; gap: 10px; }
+    .xfer-item {
+      background: rgba(9, 14, 26, 0.85);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      border-radius: 10px;
+      padding: 10px 12px;
     }
-    button {
-      background: var(--accent);
-      color: #07131e;
-      border: none;
-      border-radius: 6px;
-      padding: 7px 12px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
+    .xfer-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .progress-track { height: 8px; border-radius: 999px; background: #17223a; overflow: hidden; }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f59e0b, #38bdf8, #34d399);
+      background-size: 200% 100%;
+      animation: shimmer 2s linear infinite;
+      transition: width 0.4s ease;
     }
-    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-    button:hover { opacity: .9; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; }
-    pre {
-      background: var(--bg);
+    th, td { padding: 8px 8px; border-bottom: 1px solid rgba(30, 45, 74, 0.65); text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
+    tr:hover td { background: rgba(56, 189, 248, 0.03); }
+
+    /* Events & Files */
+    .scroll-box { max-height: 360px; overflow-y: auto; display: grid; gap: 8px; }
+    .event-item {
+      padding: 9px 11px;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 10px;
-      overflow: auto;
-      max-height: 240px;
-      font-size: 11px;
-      margin: 0;
+      background: #0a1120;
     }
-    .stats-bar { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
-    .stat strong { color: var(--green); font-size: 16px; }
+    .event-item.alert { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.06); }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .file-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0a1120;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .file-card img { width: 100%; height: 130px; object-fit: cover; background: #050912; border-bottom: 1px solid var(--border); }
+    .file-meta { padding: 8px 10px; font-size: 11.5px; display: grid; gap: 3px; }
+    pre {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #060b14;
+      border: 1px solid var(--border);
+      max-height: 280px;
+      overflow: auto;
+      font-size: 11px;
+      color: #a5f3fc;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .btn {
+      background: #17243d;
+      color: var(--text);
+      border: 1px solid var(--border-hi);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn:hover { background: #223557; }
+    .btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
+    .btn.danger { color: var(--err); border-color: rgba(251, 113, 133, 0.35); }
+    a.map-link { color: var(--accent); text-decoration: none; font-size: 11px; }
+    a.map-link:hover { text-decoration: underline; }
+
+    /* Clickable Blue ID / JSON Trigger & Modal */
+    .json-link {
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      word-break: break-all;
+    }
+    .json-link:hover { color: #7dd3fc; text-decoration: underline; }
+    .json-chip {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      text-decoration: none !important;
+      flex-shrink: 0;
+    }
+    .json-link:hover .json-chip { background: rgba(56, 189, 248, 0.24); border-color: var(--accent); }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(3, 7, 15, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 920px;
+      max-height: 88vh;
+      background: #0c1424;
+      border: 1px solid var(--border-hi);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: rgba(16, 25, 43, 0.95);
+    }
+    .modal-title { font-size: 13.5px; font-weight: 700; color: var(--accent); }
+    .modal-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .modal-body { padding: 12px 16px; overflow: auto; flex: 1; }
+    .modal-body pre { max-height: 62vh; font-size: 12px; line-height: 1.5; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>📡 Blackbox (Wayren HUB / MIMS Ranger) → COPv2 Bridge</h1>
-      <small>ดักรับ CoT XML / NMEA-0183 / JSON / Raw UDP-TCP-HTTP บน MacBook และสตรีมเข้า COPv2 (SSE + Ingest)</small>
+      <h1><span class="dot-live" id="liveDot"></span> Blackbox &amp; MIMS Full-Spectrum Telemetry Console</h1>
+      <div class="sub">ถอดรหัสข้อมูลจริงทุกระบบ: Wayren Protobuf (UDP:14000) · ASPIS Multicast JSON (UDP:43210) · CoT XML (UDP:43211/6969) · File Transfer (TCP:43594)</div>
     </div>
     <div class="stats-bar">
-      <div class="stat">Packets: <strong id="statPackets">0</strong></div>
-      <div class="stat">Tracks: <strong id="statTracks">0</strong></div>
-      <div class="stat">SSE Clients: <strong id="statSse">0</strong></div>
-      <span id="sseStatus" class="pill warn">SSE connecting…</span>
+      <span class="stat-pill">หน่วย/หมุด: <strong id="statDomainUnits">0</strong></span>
+      <span class="stat-pill" id="pillXfer">กำลังรับไฟล์: <strong id="statXfer">0</strong></span>
+      <span class="stat-pill">แชท/เหตุการณ์: <strong id="statEvents">0</strong></span>
+      <span class="stat-pill">ไฟล์/รูป: <strong id="statFiles">0</strong></span>
+      <span class="stat-pill">Sync Beacon: <strong id="statSyncBeacons">0</strong></span>
+      <span class="stat-pill">Packets: <strong id="statPackets">0</strong></span>
+      <span class="stat-pill" id="liveClockPill">Live 1.5s</span>
     </div>
   </header>
 
-  <main class="container">
-    <section class="grid-3">
-      <div class="card">
-        <h2>1. จุดรับข้อมูลบนเครื่องนี้ (Point Device Here)</h2>
-        <div id="localIps" class="mono" style="margin-bottom: 8px;">Loading IPs…</div>
-        <div id="bindingsBox" style="margin-bottom: 8px;"></div>
-        <div id="serialBox" class="mono" style="color: var(--muted);"></div>
-        <div style="margin-top: 10px; font-size: 12px; color: var(--muted);">
-          ต่อ <code>jdsp-web</code> เข้ากับ:<br/>
-          <code id="sseUrlHint">VITE_TRACKING_SSE_URL=http://localhost:8097/api/v1/tracking/events</code>
-        </div>
-      </div>
+  <main>
+    <!-- Active Streaming / File Transfer Progress Banner -->
+    <section class="card highlight" id="transfersSection" style="display: none;">
+      <h2>
+        <span>📡 กำลังรับไฟล์ / ข้อมูลขนาดใหญ่ (Live Multi-Fragment Stream)</span>
+        <span class="mono muted" id="xferSummaryClock"></span>
+      </h2>
+      <div class="xfer-list" id="transfersList"></div>
+    </section>
 
-      <div class="card">
-        <h2>2. ทดสอบ & สแกนอุปกรณ์ในวง LAN</h2>
-        <div class="row">
-          <button onclick="sendTest('cot_xml', 6969)">ทดสอบส่ง CoT (UDP:6969)</button>
-          <button class="secondary" onclick="sendTest('nmea', 14000)">ส่ง NMEA (UDP:14000)</button>
-          <button class="secondary" onclick="clearAll()">ล้างหน้าจอ</button>
-        </div>
-        <div class="row">
-          <input type="text" id="probeHost" placeholder="IP เครื่อง Wayren / MIMS เช่น 192.168.99.1" />
-          <button class="secondary" onclick="probeLan()">สแกน Port</button>
-        </div>
-        <div id="probeResult" class="mono" style="color: var(--muted);"></div>
-      </div>
-
-      <div class="card">
-        <h2>3. ส่งต่อไปยัง COPv2 Ingest API (ทางเลือก)</h2>
-        <div class="row">
-          <input type="text" id="ingestUrl" placeholder="http://localhost:8096/api/v1/tracking/positions" />
-        </div>
-        <div class="row">
-          <input type="text" id="missionId" placeholder="missionId (เว้นว่างได้)" />
-          <label style="font-size: 12px; display: flex; align-items: center; gap: 6px;">
-            <input type="checkbox" id="forwardEnabled" /> เปิดส่งอัตโนมัติ
-          </label>
-          <button onclick="saveConfig()">บันทึก</button>
-        </div>
-        <div id="forwardStatus" class="mono" style="color: var(--muted);"></div>
+    <!-- 1. Channels & Hardware -->
+    <section class="card">
+      <h2>
+        <span>1. สถานะสายเชื่อมต่อ &amp; พอร์ตรับฟังทุกช่องทาง</span>
+        <span class="mono muted" id="lastUpdateClock">กำลังเชื่อมต่อ…</span>
+      </h2>
+      <div class="row-wrap" style="margin-bottom: 8px;" id="localIps"></div>
+      <div class="row-wrap" style="margin-bottom: 8px;" id="bindingsBox"></div>
+      <div class="row-wrap">
+        <span class="mono muted" id="serialBox"></span>
+        <span id="blackboxLanBox"></span>
       </div>
     </section>
 
-    <section class="grid-2">
-      <div class="card">
-        <h2>Active Blackbox Tracks (แปลงเป็น COPv2 แล้ว)</h2>
+    <!-- 2. Real-time Decoded Units & Tracks -->
+    <section class="card">
+      <h2>
+        <span>2. ข้อมูลตำแหน่ง หน่วยรบ และหมุดยุทธวิธี (Decoded Live Entities — ค่าจริงล้วน)</span>
+        <span class="muted" style="font-size: 11px; font-weight: 400;">แยก Callsign · ผู้ส่ง · Remark · SIDC · พิกัด &amp; CE ชัดเจน</span>
+      </h2>
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Serial / UID</th>
-              <th>Callsign</th>
-              <th>พิกัด (Lat, Lon)</th>
-              <th>Alt / Speed / Hdg</th>
-              <th>Format</th>
+              <th>Callsign / ผู้ส่ง / Remark / UUID</th>
+              <th>ชนิดข้อมูล &amp; SIDC</th>
+              <th>พิกัด GPS จริง (Lat, Lon)</th>
+              <th>เซ็นเซอร์ (Bearing / Alt / CE / Speed)</th>
+              <th>ต้นทาง &amp; เวลาล่าสุด</th>
             </tr>
           </thead>
-          <tbody id="tracksBody">
-            <tr><td colspan="5" style="color: var(--muted);">ยังไม่มีพิกัดเข้ามา — รอสัญญาณจาก Blackbox หรือกดปุ่มทดสอบ</td></tr>
+          <tbody id="realUnitsBody">
+            <tr><td colspan="5" class="muted">กำลังรอรับข้อมูลตำแหน่งจากอุปกรณ์…</td></tr>
           </tbody>
         </table>
       </div>
-
-      <div class="card">
-        <h2>COPv2 SSE Payload ล่าสุด</h2>
-        <pre id="copv2PayloadPreview">{ "waiting": "no positions yet" }</pre>
-      </div>
     </section>
 
+    <!-- 3. Events (Chat, SOS, Shapes, Routes, Biometrics, Radio) + Media Files & Latest JSON -->
+    <div class="grid-2">
+      <section class="card">
+        <h2>
+          <span>3. ข้อความแชท · SOS · พื้นที่ · เส้นทาง · ชีวมิติ · วิทยุ</span>
+          <span class="muted" style="font-size: 11px; font-weight: 400;">FreeText / Alert / Shape / Route / Biometrics / Radio</span>
+        </h2>
+        <div class="scroll-box" id="eventsFeedBox">
+          <div class="muted">ยังไม่มีข้อความแชท, SOS, พื้นที่, เส้นทาง หรือข้อมูลชีวมิติเข้ามา</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span>4. ไฟล์/รูปภาพที่รับสำเร็จ &amp; Original Payload ล่าสุด (ข้อมูลดิบเดิม)</span>
+          <button class="btn" onclick="copyPreText('realJsonPreview', this)">📋 คัดลอก Original JSON</button>
+        </h2>
+        <div id="filesGalleryWrap"></div>
+        <pre id="realJsonPreview">{ "waiting": "ยังไม่มีแพ็กเก็ตข้อมูลจากอุปกรณ์" }</pre>
+      </section>
+    </div>
+
+    <!-- 5. Raw Packet Feed with Filters -->
     <section class="card">
-      <h2>Raw Packet Capture Feed (ดูทุกแพ็กเก็ตที่วิ่งเข้ามาจริง)</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>เวลา</th>
-            <th>ช่องทาง</th>
-            <th>ต้นทาง</th>
-            <th>ขนาด</th>
-            <th>รูปแบบ</th>
-            <th>ข้อความ / Hex Preview</th>
-          </tr>
-        </thead>
-        <tbody id="capturesBody">
-          <tr><td colspan="7" style="color: var(--muted);">กำลังรอรับแพ็กเก็ต…</td></tr>
-        </tbody>
-      </table>
+      <h2>
+        <span>5. Raw Packet Capture Feed (ดูแพ็กเก็ตดิบทุกโปรโตคอล · กดแถวสีฟ้าเพื่อดู JSON เต็ม)</span>
+        <div class="row-wrap">
+          <button class="btn active" data-filter="no_sync" onclick="setFilter('no_sync', this)">ซ่อน Sync Beacon</button>
+          <button class="btn" data-filter="all" onclick="setFilter('all', this)">ทั้งหมด</button>
+          <button class="btn" data-filter="domain" onclick="setFilter('domain', this)">เฉพาะที่ถอดแล้ว</button>
+          <button class="btn" data-filter="fragment" onclick="setFilter('fragment', this)">เฉพาะกำลังรับ (Fragment)</button>
+          <button class="btn danger" onclick="clearAll()">ล้างหน้าจอ</button>
+        </div>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>เวลา</th>
+              <th>ช่องทาง</th>
+              <th>ต้นทาง</th>
+              <th>ขนาด</th>
+              <th>รูปแบบ</th>
+              <th>ผลถอดรหัส / Raw Hex</th>
+            </tr>
+          </thead>
+          <tbody id="capturesBody">
+            <tr><td colspan="7" class="muted">กำลังรอรับแพ็กเก็ต…</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </main>
 
+  <!-- JSON Inspector Modal -->
+  <div class="modal-backdrop" id="jsonModal" onclick="if (event.target === this) closeJsonModal()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="jsonModalTitle">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="jsonModalTitle">{ } JSON Payload</div>
+          <div class="modal-sub mono" id="jsonModalSub"></div>
+        </div>
+        <div class="row-wrap">
+          <button class="btn active" id="tabDecodedJson" onclick="switchJsonModalTab('decoded')">📦 Original Data (ข้อมูลดิบเดิม)</button>
+          <button class="btn" id="tabFullJson" onclick="switchJsonModalTab('full')">🔢 Protobuf Fields &amp; Raw Hex</button>
+          <button class="btn" id="btnCopyModalJson" onclick="copyModalJson(this)">📋 คัดลอก JSON</button>
+          <button class="btn danger" onclick="closeJsonModal()">✕ ปิด (ESC)</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <pre id="jsonModalContent">{}</pre>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = location.protocol === 'file:' ? 'http://localhost:8097' : '';
-    let configInitialized = false;
+    let _refreshInFlight = false;
+    let _captureFilter = 'no_sync';
+    let _lastData = null;
 
-    async function refreshStatus() {
-      const res = await fetch(`${API_BASE}/api/status?limit=25`);
-      const data = await res.json();
-
-      document.getElementById('statPackets').textContent = data.stats.total_packets;
-      document.getElementById('statTracks').textContent = data.stats.active_devices_count;
-      document.getElementById('statSse').textContent = data.stats.sse_clients;
-
-      const ips = data.local_ips.map(i => `<span class="pill ok">${i.interface}: ${i.ip}</span>`).join(' ');
-      document.getElementById('localIps').innerHTML = ips || '<span class="pill warn">127.0.0.1 (No LAN IP)</span>';
-
-      document.getElementById('bindingsBox').innerHTML = data.bindings.map(b => {
-        const cls = b.status === 'listening' ? 'ok' : 'err';
-        const mc = b.multicast_groups && b.multicast_groups.length ? ` [MC: ${b.multicast_groups.join(', ')}]` : '';
-        return `<span class="pill ${cls}">${b.protocol}:${b.port}${mc}</span>`;
-      }).join(' ');
-
-      document.getElementById('serialBox').textContent =
-        data.serial_ports.length ? `USB/Serial: ${data.serial_ports.join(', ')}` : 'USB/Serial: ยังไม่พบอุปกรณ์เสียบสาย USB';
-
-      if (!configInitialized) {
-        document.getElementById('ingestUrl').value = data.forward_config.ingest_url || '';
-        document.getElementById('missionId').value = data.forward_config.mission_id || '';
-        document.getElementById('forwardEnabled').checked = Boolean(data.forward_config.enabled);
-        configInitialized = true;
-      }
-      const fs = data.forward_config.stats;
-      document.getElementById('forwardStatus').textContent =
-        `Status: ${fs.last_status} | Forwarded: ${fs.forwarded_positions} pos | Failed: ${fs.failed_batches}` +
-        (fs.last_error ? ` (${fs.last_error})` : '');
-
-      renderTracks(data.active_tracks);
-      renderCaptures(data.recent_captures);
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
     }
 
-    function renderTracks(tracks) {
-      const body = document.getElementById('tracksBody');
-      if (!tracks.length) {
-        body.innerHTML = '<tr><td colspan="5" style="color: var(--muted);">ยังไม่มีพิกัดเข้ามา</td></tr>';
+    function fmtBytes(n) {
+      if (n == null) return '-';
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function setFilter(mode, btn) {
+      _captureFilter = mode;
+      document.querySelectorAll('[data-filter]').forEach(el => el.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      if (_lastData) renderCaptures(_lastData.recent_captures || []);
+    }
+
+    async function refreshStatus() {
+      if (_refreshInFlight) return;
+      _refreshInFlight = true;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      try {
+        const res = await fetch(`${API_BASE}/api/status?limit=60`, { signal: ctrl.signal, cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        _lastData = data;
+
+        const pending = data.pending_transfers || [];
+        const events = data.events_feed || [];
+        const files = data.received_files || [];
+
+        document.getElementById('statDomainUnits').textContent = data.stats.wayren_units_count ?? (data.wayren_units || []).length;
+        document.getElementById('statXfer').textContent = pending.length;
+        document.getElementById('pillXfer').className = pending.length ? 'stat-pill active-xfer' : 'stat-pill';
+        document.getElementById('statEvents').textContent = events.length;
+        document.getElementById('statFiles').textContent = files.length;
+        document.getElementById('statSyncBeacons').textContent = data.stats.sync_beacon_count ?? 0;
+        document.getElementById('statPackets').textContent = data.stats.total_packets;
+        document.getElementById('liveDot').style.background = 'var(--ok)';
+        document.getElementById('lastUpdateClock').textContent = `อัปเดตล่าสุด: ${new Date().toLocaleTimeString('th-TH', { hour12: false })}`;
+
+        const ips = (data.local_ips || []).map(i => `<span class="pill ok">${escapeHtml(i.interface)}: ${escapeHtml(i.ip)}</span>`).join(' ');
+        document.getElementById('localIps').innerHTML = ips || '<span class="pill warn">ไม่พบ IP LAN/Wi-Fi</span>';
+
+        document.getElementById('bindingsBox').innerHTML = (data.bindings || []).map(b => {
+          const cls = b.status === 'listening' ? 'ok' : 'err';
+          return `<span class="pill ${cls}">${escapeHtml(b.protocol)}:${b.port}</span>`;
+        }).join(' ');
+
+        document.getElementById('serialBox').textContent =
+          (data.serial_ports || []).length ? `USB/Serial: ${data.serial_ports.join(', ')}` : 'USB/Serial: ไม่พบอุปกรณ์เสียบสาย USB ตรงกับ Mac';
+
+        const peers = data.blackbox_lan_peers || [];
+        document.getElementById('blackboxLanBox').innerHTML = peers.length
+          ? peers.map(p => `<span class="pill ok">🟢 กล่องดำ LAN: ${escapeHtml(p.ip)} (${escapeHtml(p.iface)} | MAC ${escapeHtml(p.mac)}${p.hub_serial ? ' | HUB ' + escapeHtml(p.hub_serial) : ''})</span>`).join(' ')
+          : '<span class="pill warn">กล่องดำ LAN: ยังไม่พบ Peer ใน ARP (192.168.99.x)</span>';
+
+        renderTransfers(pending);
+        renderRealUnits(data.wayren_units || [], data.active_tracks || []);
+        renderEventsFeed(events);
+        renderFilesGallery(files);
+        renderLatestRealJson(data.recent_captures || [], data.wayren_units || []);
+        renderCaptures(data.recent_captures || []);
+      } catch (err) {
+        document.getElementById('liveDot').style.background = 'var(--warn)';
+        document.getElementById('lastUpdateClock').textContent = `ขาดการเชื่อมต่อชั่วคราว (${err.message || err}) กำลังเชื่อมใหม่…`;
+      } finally {
+        clearTimeout(timer);
+        _refreshInFlight = false;
+      }
+    }
+
+    function renderTransfers(pending) {
+      const sec = document.getElementById('transfersSection');
+      const list = document.getElementById('transfersList');
+      if (!pending.length) {
+        sec.style.display = 'none';
+        list.innerHTML = '';
         return;
       }
-      body.innerHTML = tracks.map(t => `
-        <tr>
-          <td class="mono">${escapeHtml(t.serialNumber)}</td>
-          <td><strong>${escapeHtml(t.callsign || '-')}</strong></td>
-          <td class="mono">${t.latitude}, ${t.longitude}</td>
-          <td class="mono">${t.altitudeM ?? '-'}m / ${t.speedKph ?? '-'}kph / ${t.headingDeg ?? '-'}°</td>
-          <td><span class="pill ok">${escapeHtml(t.format || t.sourceSystem)}</span></td>
-        </tr>
-      `).join('');
-      document.getElementById('copv2PayloadPreview').textContent = JSON.stringify({
-        type: 'tracking.position.batch',
-        positions: tracks.slice(0, 3)
+      sec.style.display = 'block';
+      document.getElementById('xferSummaryClock').textContent = `${pending.length} สตรีมกำลังรอต่อครบ`;
+      list.innerHTML = pending.map(t => {
+        const statusBadge = t.active
+          ? '<span class="pill ok">กำลังรับข้อมูล/ภาพต่อเนื่อง 🟢</span>'
+          : `<span class="pill warn">รอแพ็กเก็ตต่อ (${t.idle_sec}s ที่แล้ว) ⏸️</span>`;
+        const totLabel = t.total_len
+          ? `${fmtBytes(t.bytes_received)} / ${fmtBytes(t.total_len)} (${t.percent}%)`
+          : `${fmtBytes(t.bytes_received)} (ปลายสูงสุด ~${fmtBytes(t.estimated_total_bytes)} · ~${t.percent}% ยังไม่ถึง offset 0)`;
+        return `
+          <div class="xfer-item">
+            <div class="xfer-top">
+              <div class="row-wrap">
+                <strong>🔄 msg=${escapeHtml(t.msg_id)}</strong>
+                ${statusBadge}
+                <span class="pill info">${t.chunks_received} chunks</span>
+                <span class="pill purple">${fmtBytes(t.rate_bps)}/s</span>
+              </div>
+              <div class="mono muted">offset ${t.min_offset.toLocaleString()} .. ${t.max_offset.toLocaleString()}</div>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${Math.max(4, t.percent)}%;"></div></div>
+            <div class="mono muted" style="margin-top:5px;">รับแล้ว: <strong style="color:var(--text);">${totLabel}</strong></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRealUnits(wayrenUnits, activeTracks) {
+      _viewState.units = wayrenUnits || [];
+      _viewState.tracks = (activeTracks || []).filter(t => t.format !== 'wayren_domain');
+      const body = document.getElementById('realUnitsBody');
+      const rows = [];
+
+      _viewState.units.forEach((u, uIdx) => {
+        const hasGps = u.latitude != null && u.longitude != null;
+        const gpsTime = u.lastGpsAt ? new Date(u.lastGpsAt).toLocaleTimeString('th-TH', { hour12: false }) : null;
+        const gpsCell = hasGps
+          ? `<span class="pill ok mono">${u.latitude}, ${u.longitude}</span>
+             <a class="map-link" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${u.latitude},${u.longitude}">📍 แผนที่</a>
+             ${gpsTime ? `<div class="mono muted" style="font-size:11px;">GPS ล่าสุด: ${gpsTime}</div>` : ''}`
+          : '<span class="pill warn">ยังไม่มี Lat/Lon ในแพ็กเก็ต</span>';
+
+        const sensors = [];
+        if (u.bearingDeg != null) sensors.push(`<span class="mono" style="color:var(--accent); font-weight:700;">ทิศ ${u.bearingDeg}°</span>`);
+        if (u.altitudeM != null) sensors.push(`<span class="mono">สูง ${u.altitudeM}m</span>`);
+        if (u.accuracyM != null) sensors.push(`<span class="mono">CE ±${u.accuracyM}m</span>`);
+        if (u.speed != null) sensors.push(`<span class="mono">เร็ว ${u.speed}</span>`);
+        const sensorCell = sensors.length ? sensors.join(' · ') : '<span class="muted">—</span>';
+
+        const seenTime = u.lastSeen ? new Date(u.lastSeen).toLocaleTimeString('th-TH', { hour12: false }) : '-';
+        const callsignText = u.callsign
+          ? `<strong>${escapeHtml(u.callsign)}</strong>`
+          : '<span class="muted">— (ไม่มีชื่อในแพ็กเก็ต)</span>';
+        const origHtml = u.originatorCallsign && u.originatorCallsign !== u.callsign
+          ? `<span class="mono muted" style="font-size:11px;"> · จาก: ${escapeHtml(u.originatorCallsign)}</span>`
+          : '';
+        const remarkHtml = u.description
+          ? `<div style="color:var(--ok); font-size:12px; margin-top:2px;">📝 Remark: ${escapeHtml(u.description)}</div>`
+          : '';
+        const sidcHtml = u.sidc
+          ? `<div class="mono purple" style="font-size:11px; margin-top:2px;">${escapeHtml(u.sidc)}</div>`
+          : '';
+
+        rows.push(`
+          <tr>
+            <td>
+              ${callsignText}${origHtml}
+              ${remarkHtml}
+              <div style="margin-top:2px;">
+                <button type="button" class="json-link" title="กดเพื่อดูข้อมูล JSON ของหน่วยนี้" onclick="openUnitJson(${uIdx})">
+                  <span>${escapeHtml(u.unitUuid || u.key || '-')}</span>
+                  <span class="json-chip">{ } JSON</span>
+                </button>
+              </div>
+            </td>
+            <td><span class="pill ok">${escapeHtml(u.domain)}</span>${sidcHtml}</td>
+            <td>${gpsCell}</td>
+            <td>${sensorCell}</td>
+            <td class="mono">${escapeHtml(u.remoteIp)} (${escapeHtml(u.transport)})<div class="muted" style="font-size:11px;">${u.packetCount} pkts · ${seenTime}</div></td>
+          </tr>
+        `);
+      });
+
+      _viewState.tracks.forEach((t, tIdx) => {
+        const tSensors = [];
+        if (t.headingDeg != null) tSensors.push(`ทิศ ${t.headingDeg}°`);
+        if (t.altitudeM != null) tSensors.push(`สูง ${t.altitudeM}m`);
+        if (t.accuracyM != null) tSensors.push(`CE ±${t.accuracyM}m`);
+        if (t.speedKph != null) tSensors.push(`เร็ว ${t.speedKph}`);
+        rows.push(`
+          <tr>
+            <td>
+              <strong>${escapeHtml(t.displayName || t.callsign || '-')}</strong>
+              ${t.remarks ? `<div class="muted" style="font-size:11px;">${escapeHtml(t.remarks)}</div>` : ''}
+              <div style="margin-top:2px;">
+                <button type="button" class="json-link" title="กดเพื่อดูข้อมูล JSON" onclick="openTrackJson(${tIdx})">
+                  <span>${escapeHtml(t.serialNumber)}</span>
+                  <span class="json-chip">{ } JSON</span>
+                </button>
+              </div>
+            </td>
+            <td><span class="pill info">${escapeHtml(t.rawType || t.format)}</span></td>
+            <td>
+              <span class="pill ok mono">${t.latitude}, ${t.longitude}</span>
+              <a class="map-link" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${t.latitude},${t.longitude}">📍 แผนที่</a>
+            </td>
+            <td class="mono">${tSensors.join(' · ') || '—'}</td>
+            <td class="mono">${escapeHtml(t.remote || '-')}</td>
+          </tr>
+        `);
+      });
+
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="5" class="muted">ยังไม่มีแพ็กเก็ตข้อมูลตำแหน่งจากอุปกรณ์เข้ามา</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.join('');
+    }
+
+    function renderEventsFeed(events) {
+      _viewState.events = events || [];
+      const box = document.getElementById('eventsFeedBox');
+      if (!_viewState.events.length) {
+        box.innerHTML = '<div class="muted">ยังไม่มีข้อความแชท, SOS, พื้นที่, เส้นทาง, ชีวมิติ หรือสถานะวิทยุเข้ามา</div>';
+        return;
+      }
+      box.innerHTML = _viewState.events.map((ev, evIdx) => {
+        const tm = ev.received_at ? new Date(ev.received_at).toLocaleTimeString('th-TH', { hour12: false }) : '-';
+        const isAlert = ev.kind === 'Alert/SOS';
+        const badgeCls = isAlert ? 'err' : (ev.kind === 'FreeText/Chat' ? 'ok' : (ev.kind === 'Biometrics' ? 'purple' : 'info'));
+        const details = [];
+        if (ev.originator) details.push(`ผู้ส่ง: <strong>${escapeHtml(ev.originator)}</strong>`);
+        if (ev.chat_name) details.push(`ห้อง: <strong>${escapeHtml(ev.chat_name)}</strong>`);
+        if (ev.name) details.push(`ชื่อ: <strong>${escapeHtml(ev.name)}</strong>`);
+        if (ev.text) details.push(`ข้อความ: "<strong>${escapeHtml(ev.text)}</strong>"`);
+        if (ev.description) details.push(`รายละเอียด: ${escapeHtml(ev.description)}`);
+        if (ev.severity != null) details.push(`ระดับ: <span class="err">${escapeHtml(ev.severity)}</span>`);
+        if (ev.heart_rate != null) details.push(`HR: ${ev.heart_rate} bpm`);
+        if (ev.spo2 != null) details.push(`SpO2: ${ev.spo2}%`);
+        if (ev.own_ip) details.push(`Radio IP: ${escapeHtml(ev.own_ip)}`);
+        if (ev.lat != null && ev.lon != null) details.push(`พิกัด: ${ev.lat}, ${ev.lon}`);
+        if ((ev.media_names || []).length) details.push(`ไฟล์แนบ: ${escapeHtml(ev.media_names.join(', '))}`);
+        return `
+          <div class="event-item ${isAlert ? 'alert' : ''}">
+            <div class="row-wrap" style="justify-content: space-between; margin-bottom: 4px;">
+              <span class="pill ${badgeCls}">${escapeHtml(ev.kind)} (${escapeHtml(ev.action)})</span>
+              <span class="row-wrap">
+                <span class="mono muted">${tm} · ${escapeHtml(ev.transport || '')}</span>
+                <button type="button" class="json-chip" style="cursor:pointer;" onclick="openEventJson(${evIdx})">{ } JSON</button>
+              </span>
+            </div>
+            <div>${details.join(' · ') || escapeHtml(ev.guid || '')}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFilesGallery(files) {
+      const wrap = document.getElementById('filesGalleryWrap');
+      if (!files.length) {
+        wrap.innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = `<div class="gallery-grid">${files.map(f => {
+        const isImg = (f.mime_type || '').startsWith('image/');
+        const mediaHtml = isImg
+          ? `<a href="${API_BASE}${escapeHtml(f.url)}" target="_blank"><img src="${API_BASE}${escapeHtml(f.url)}" alt="${escapeHtml(f.filename)}" /></a>`
+          : `<div style="padding:18px 12px; text-align:center; background:#050912; border-bottom:1px solid var(--border); font-size:24px;">📄</div>`;
+        return `
+          <div class="file-card">
+            ${mediaHtml}
+            <div class="file-meta">
+              <strong style="word-break:break-all;">${escapeHtml(f.filename)}</strong>
+              <span class="mono muted">${fmtBytes(f.size_bytes)} · ${escapeHtml(f.source)}</span>
+              <a class="btn" href="${API_BASE}${escapeHtml(f.url)}" download="${escapeHtml(f.filename)}">⬇ ดาวน์โหลด</a>
+            </div>
+          </div>
+        `;
+      }).join('')}</div>`;
+    }
+
+    function renderLatestRealJson(captures, wayrenUnits) {
+      const pre = document.getElementById('realJsonPreview');
+      const latest = captures.find(c => c.format !== 'wayren_sync_ctrl');
+      if (!latest) {
+        const u0 = wayrenUnits[0];
+        pre.textContent = u0
+          ? JSON.stringify(u0.lastOriginal || u0, null, 2)
+          : '{ "waiting": "ยังไม่มีข้อมูลจริงจากอุปกรณ์" }';
+        return;
+      }
+      if (latest.original !== undefined && latest.original !== null) {
+        pre.textContent = JSON.stringify(latest.original, null, 2);
+        return;
+      }
+      pre.textContent = JSON.stringify({
+        received_at: latest.received_at,
+        source: latest.remote,
+        format: latest.format,
+        size_bytes: latest.size_bytes,
+        preview: latest.text_preview,
+        wayren: latest.wayren || undefined,
+        file_transfer: latest.file_transfer || undefined,
       }, null, 2);
     }
 
     function renderCaptures(captures) {
+      _viewState.captures = captures || [];
       const body = document.getElementById('capturesBody');
-      if (!captures.length) {
-        body.innerHTML = '<tr><td colspan="7" style="color: var(--muted);">กำลังรอรับแพ็กเก็ต…</td></tr>';
+      let filtered = _viewState.captures;
+      if (_captureFilter === 'no_sync') filtered = filtered.filter(c => c.format !== 'wayren_sync_ctrl');
+      else if (_captureFilter === 'domain') filtered = filtered.filter(c => ['wayren_domain', 'cot_xml', 'json', 'nmea', 'mims_file'].includes(c.format));
+      else if (_captureFilter === 'fragment') filtered = filtered.filter(c => c.format === 'wayren_fragment');
+
+      if (!filtered.length) {
+        body.innerHTML = _viewState.captures.length
+          ? '<tr><td colspan="7" class="muted">ไม่มีรายการในตัวกรองนี้ (ลองสลับแท็บด้านบน)</td></tr>'
+          : '<tr><td colspan="7" class="muted">กำลังรอรับแพ็กเก็ต…</td></tr>';
         return;
       }
-      body.innerHTML = captures.map(c => {
-        const cls = c.parsed_tracks_count > 0 ? 'ok' : (c.format === 'raw_unknown' ? 'warn' : 'err');
+      body.innerHTML = filtered.map(c => {
+        const cls = (c.parsed_tracks_count > 0 || ['wayren_domain', 'mims_file', 'cot_xml', 'json'].includes(c.format))
+          ? 'ok'
+          : (['wayren_sync_ctrl', 'wayren_fragment'].includes(c.format) ? 'warn' : 'err');
+        const seenLocal = c.received_at ? new Date(c.received_at).toLocaleTimeString('th-TH', { hour12: false }) : '-';
         return `
           <tr>
             <td class="mono">${c.seq}</td>
-            <td class="mono">${escapeHtml(c.received_at.slice(11, 19))}</td>
+            <td class="mono">${seenLocal}</td>
             <td class="mono">${escapeHtml(c.transport)}:${c.listen_port}</td>
             <td class="mono">${escapeHtml(c.remote)}</td>
             <td class="mono">${c.size_bytes} B</td>
-            <td><span class="pill ${cls}">${escapeHtml(c.format)} (${c.parsed_tracks_count})</span></td>
+            <td><span class="pill ${cls}">${escapeHtml(c.format)}</span></td>
             <td class="mono">
-              <div>${escapeHtml(c.text_preview || '(binary)')}</div>
-              <div style="color: var(--muted); font-size: 11px;">HEX: ${escapeHtml(c.hex_preview)}</div>
+              <button type="button" class="json-link" title="กดเพื่อดูผลถอดรหัสแบบ JSON เต็ม" onclick="openCaptureJson(${c.seq})">
+                <span>${escapeHtml(c.text_preview || '(binary)')}</span>
+                <span class="json-chip">{ } ดู JSON</span>
+              </button>
+              <div class="muted" style="font-size: 10.5px; word-break: break-all; margin-top: 2px;">HEX: ${escapeHtml(c.hex_preview)}</div>
             </td>
           </tr>
         `;
       }).join('');
     }
 
-    function escapeHtml(str) {
-      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    const _viewState = { units: [], tracks: [], events: [], captures: [] };
+    let _modalSnapshot = { decoded: {}, full: {}, tab: 'decoded' };
+
+    function _renderModalBody() {
+      const data = _modalSnapshot.tab === 'full' ? _modalSnapshot.full : _modalSnapshot.decoded;
+      document.getElementById('jsonModalContent').textContent = JSON.stringify(data, null, 2);
+      document.getElementById('tabDecodedJson').classList.toggle('active', _modalSnapshot.tab === 'decoded');
+      document.getElementById('tabFullJson').classList.toggle('active', _modalSnapshot.tab === 'full');
     }
 
-    async function sendTest(fmt, port) {
-      await fetch(`${API_BASE}/api/blackbox/test-send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fmt, port })
-      });
-      await refreshStatus();
+    function openJsonModal(title, subtitle, decodedObj, fullObj) {
+      _modalSnapshot = { decoded: decodedObj, full: fullObj, tab: 'decoded' };
+      document.getElementById('jsonModalTitle').textContent = title;
+      document.getElementById('jsonModalSub').textContent = subtitle || '';
+      _renderModalBody();
+      document.getElementById('jsonModal').classList.add('open');
     }
+
+    function closeJsonModal() {
+      document.getElementById('jsonModal').classList.remove('open');
+    }
+
+    function switchJsonModalTab(tab) {
+      _modalSnapshot.tab = tab;
+      _renderModalBody();
+    }
+
+    async function _copyTextWithFeedback(text, btn) {
+      const orig = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = '✓ คัดลอกแล้ว';
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        btn.textContent = '✓ คัดลอกแล้ว';
+      }
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    }
+
+    function copyModalJson(btn) {
+      const txt = document.getElementById('jsonModalContent').textContent;
+      _copyTextWithFeedback(txt, btn);
+    }
+
+    function copyPreText(preId, btn) {
+      const txt = document.getElementById(preId).textContent;
+      _copyTextWithFeedback(txt, btn);
+    }
+
+    function openUnitJson(idx) {
+      const u = _viewState.units[idx];
+      if (!u) return;
+      const w = u.lastWayren || {};
+      const originalData = u.lastOriginal || {
+        domain: u.domain,
+        unitUuid: u.unitUuid,
+        callsign: u.callsign ?? null,
+        originatorCallsign: u.originatorCallsign ?? null,
+        unitDescription: u.description ?? null,
+        trackSidc: u.sidc ?? null,
+        latitude: u.latitude ?? null,
+        longitude: u.longitude ?? null,
+        altitude: u.altitudeM ?? null,
+        circularError: u.accuracyM ?? null,
+        speed: u.speed ?? null,
+        bearing: u.bearingDeg ?? null,
+      };
+      const rawWire = {
+        seq: u.lastSeq ?? null,
+        source: `${u.remoteIp} (${u.transport})`,
+        size_bytes: u.lastSizeBytes ?? null,
+        last_seen: u.lastSeen,
+        protobuf_paths: w.paths || null,
+        labels: w.labels || null,
+        doubles: w.doubles || null,
+        hex_preview: u.lastHexPreview || null,
+      };
+      openJsonModal(
+        `{ } ${u.callsign || u.unitUuid || u.domain} — Original MIMS Data`,
+        `${u.domain} · ${u.unitUuid || ''} · seq #${u.lastSeq ?? '-'}`,
+        originalData,
+        rawWire
+      );
+    }
+
+    function openTrackJson(idx) {
+      const t = _viewState.tracks[idx];
+      if (!t) return;
+      openJsonModal(
+        `{ } ${t.callsign || t.serialNumber} — Original Data`,
+        `${t.rawType || t.format} · ${t.remote || ''}`,
+        t.lastOriginal || t,
+        { seq: t.lastSeq, size_bytes: t.lastSizeBytes, preview: t.lastPreview, raw_event: t.lastMimsEvent || null }
+      );
+    }
+
+    function openEventJson(idx) {
+      const ev = _viewState.events[idx];
+      if (!ev) return;
+      const cap = ev.seq ? _viewState.captures.find(c => c.seq === ev.seq) : null;
+      const orig = ev.original || (cap && cap.original) || ev;
+      openJsonModal(
+        `{ } ${ev.kind} (${ev.action}) — Original Data`,
+        `${ev.transport || ''} · ${ev.received_at || ''}`,
+        orig,
+        cap ? { seq: cap.seq, size_bytes: cap.size_bytes, wayren_paths: cap.wayren && cap.wayren.paths, hex_preview: cap.hex_preview } : orig
+      );
+    }
+
+    function openCaptureJson(seq) {
+      const c = _viewState.captures.find(x => x.seq === seq);
+      if (!c) return;
+      const w = c.wayren || null;
+      const orig = (c.original !== undefined && c.original !== null)
+        ? c.original
+        : {
+            format: c.format,
+            size_bytes: c.size_bytes,
+            text_preview: c.text_preview,
+            wayren: w || undefined,
+            file_transfer: c.file_transfer || undefined,
+          };
+      const rawWire = {
+        seq: c.seq,
+        received_at: c.received_at,
+        transport: `${c.transport}:${c.listen_port}`,
+        remote: c.remote,
+        size_bytes: c.size_bytes,
+        format: c.format,
+        parse_error: c.parse_error || null,
+        protobuf_paths: w ? w.paths : undefined,
+        labels: w ? w.labels : undefined,
+        doubles: w ? w.doubles : undefined,
+        hex_preview: c.hex_preview,
+      };
+      openJsonModal(
+        `{ } Packet #${c.seq} (${c.format}) — Original Data`,
+        `${c.transport}:${c.listen_port} · ${c.remote} · ${c.size_bytes} B`,
+        orig,
+        rawWire
+      );
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeJsonModal();
+    });
 
     async function clearAll() {
       await fetch(`${API_BASE}/api/captures/clear`, { method: 'POST' });
       await refreshStatus();
     }
 
-    async function probeLan() {
-      const host = document.getElementById('probeHost').value.trim();
-      if (!host) return;
-      document.getElementById('probeResult').textContent = 'Scanning…';
-      const res = await fetch(`${API_BASE}/api/blackbox/probe`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ host })
-      });
-      const data = await res.json();
-      const openPorts = data.results.filter(r => r.open).map(r => r.port);
-      document.getElementById('probeResult').textContent =
-        openPorts.length ? `Open TCP ports on ${data.host}: ${openPorts.join(', ')}` : `No common TCP ports open on ${data.host}`;
-    }
-
-    async function saveConfig() {
-      await fetch(`${API_BASE}/api/copv2/config`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ingest_url: document.getElementById('ingestUrl').value,
-          mission_id: document.getElementById('missionId').value,
-          enabled: document.getElementById('forwardEnabled').checked
-        })
-      });
-      await refreshStatus();
-    }
-
-    function connectSse() {
-      const es = new EventSource(`${API_BASE}/api/v1/tracking/events`);
-      const badge = document.getElementById('sseStatus');
-      es.onopen = () => { badge.textContent = 'SSE live'; badge.className = 'pill ok'; };
-      es.onerror = () => { badge.textContent = 'SSE reconnecting'; badge.className = 'pill warn'; };
-      es.onmessage = (ev) => {
-        if (!ev.data) return;
-        document.getElementById('copv2PayloadPreview').textContent = JSON.stringify(JSON.parse(ev.data), null, 2);
-        refreshStatus();
-      };
-    }
-
     refreshStatus();
-    connectSse();
-    setInterval(refreshStatus, 4000);
+    setInterval(refreshStatus, 1500);
   </script>
 </body>
 </html>

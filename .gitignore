@@ -35,6 +35,10 @@ npm-debug.log
 projects/*/data/raw_html/
 projects/*/data/videos/
 projects/blackbox_to_copv2/data/captures/
+projects/blackbox_to_copv2/data/exports/
+projects/blackbox_to_copv2/data/device_pulls/
+projects/blackbox_to_copv2/data.zip
+projects/blackbox_to_copv2.zip
 projects/apple_scraper/data/raw_html/
 projects/apple_scraper/data/videos/
 projects/app_store_scraper/data/app_screenshots/*/screenshot_*.png

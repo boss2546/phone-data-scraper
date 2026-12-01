@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Blue Force Track Exit (BFT_RX_EXIT)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$g; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "trackGuid"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "BFT_RX_EXIT"
+    },
+    "trackGuid": {
+      "type": "string"
+    }
+  }
+}

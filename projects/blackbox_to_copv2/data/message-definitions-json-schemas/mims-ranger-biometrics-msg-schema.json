@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Biometrics (BIOMETRICS)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$f; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "ownerGuid",
+    "timestamp",
+    "staleAt",
+    "expiresAt",
+    "heartRateVal",
+    "heartRateVariability",
+    "hrIsValid",
+    "respiratoryRateVal",
+    "rrIsValid",
+    "skinTemperature",
+    "coreTemperature",
+    "tempQuality",
+    "tempHrState",
+    "bloodOxygenPercentage",
+    "sensorName"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "BIOMETRICS"
+    },
+    "ownerGuid": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "integer"
+    },
+    "staleAt": {
+      "type": "integer"
+    },
+    "expiresAt": {
+      "type": "integer"
+    },
+    "heartRateVal": {
+      "type": "integer"
+    },
+    "heartRateVariability": {
+      "type": "integer"
+    },
+    "hrIsValid": {
+      "type": "boolean"
+    },
+    "respiratoryRateVal": {
+      "type": "integer"
+    },
+    "rrIsValid": {
+      "type": "boolean"
+    },
+    "skinTemperature": {
+      "type": "number"
+    },
+    "coreTemperature": {
+      "type": "number"
+    },
+    "tempQuality": {
+      "type": "integer"
+    },
+    "tempHrState": {
+      "type": "integer"
+    },
+    "bloodOxygenPercentage": {
+      "type": "integer"
+    },
+    "sensorName": {
+      "type": "string"
+    }
+  }
+}

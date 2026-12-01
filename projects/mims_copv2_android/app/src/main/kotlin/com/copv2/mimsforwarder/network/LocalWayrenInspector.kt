@@ -3,6 +3,8 @@ package com.copv2.mimsforwarder.network
 import android.os.Environment
 import com.copv2.mimsforwarder.model.ParsedTrack
 import com.copv2.mimsforwarder.parser.TelemetryParser
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -13,15 +15,9 @@ import java.net.URL
 
 object LocalWayrenInspector {
 
-  private val PROBE_PORTS = listOf(7070, 8080, 8081, 8082, 8083, 8084, 8085, 8086, 8087, 8088, 8089, 8090, 9000, 14000, 14001, 50051)
-
-  private val HTTP_PATHS_8084 = listOf(
-    "/", "/api", "/api/v1", "/api/v1/status", "/api/v1/overview", "/api/v1/devices",
-    "/api/v1/hubs", "/api/v1/networks", "/api/v1/units", "/api/v1/blueforce",
-    "/api/v1/tracks", "/api/v1/positions", "/v1", "/v1/status", "/v1/devices",
-    "/v1/hubs", "/v1/units", "/v1/tracks", "/status", "/health", "/config",
-    "/overview", "/devices", "/hubs", "/router", "/monitor", "/units",
-    "/blueforce", "/tracks", "/docs", "/swagger", "/swagger.json", "/openapi.json", "/api-docs",
+  private val PROBE_PORTS = listOf(
+    7070, 8080, 8081, 8082, 8083, 8084, 8085, 8086, 8087, 8088, 8089, 8090,
+    9000, 14000, 14001, 17070, 50051,
   )
 
   fun runLocalDiagnostic(): String {
@@ -42,30 +38,34 @@ object LocalWayrenInspector {
     sb.append(if (openPorts.isEmpty()) "ไม่พบพอร์ตเปิด" else openPorts.joinToString(", "))
     sb.append('\n')
 
-    // 2. Probe HTTP routes on open web ports (focus 8084 + any 808x/7070)
-    val webPorts = openPorts.filter { it in listOf(7070, 8080, 8081, 8082, 8083, 8084, 8085, 8088, 8089, 9000) }
-    for (wp in webPorts) {
-      val non404 = mutableListOf<String>()
-      var serverHeader = ""
-      for (path in HTTP_PATHS_8084) {
-        val hit = fetchHttpBrief("http://127.0.0.1:$wp$path", 400)
-        if (serverHeader.isEmpty() && hit.server.isNotEmpty()) serverHeader = hit.server
-        if (hit.code > 0 && hit.code != 404) {
-          non404.add("$path -> ${hit.code} ${hit.bodyPreview}")
-        }
-      }
-      sb.append("HTTP 127.0.0.1:$wp")
-      if (serverHeader.isNotEmpty()) sb.append(" [Server: $serverHeader]")
-      sb.append(": ")
-      if (non404.isEmpty()) {
-        sb.append("ทุก path ตอบ 404 (อาจเป็น gRPC/REST route เฉพาะ)")
-      } else {
-        sb.append(non404.take(5).joinToString(" | "))
-      }
-      sb.append('\n')
+    // 2. Inspect Wayren Router REST API on 8084 (verified paths)
+    if (8084 in openPorts) {
+      sb.append(inspectRouter8084(8084)).append('\n')
     }
 
-    // 3. Check MIMS Ranger folder on Internal storage
+    // 3. Note gRPC endpoint on 8083
+    if (8083 in openPorts) {
+      sb.append("gRPC 127.0.0.1:8083: เปิดรอรับ Wayren MessageService (gRPC)\n")
+    }
+
+    // 4. Inspect Wayren Framework Management API on 17070 (if open)
+    if (17070 in openPorts) {
+      sb.append(inspectFramework17070(17070)).append('\n')
+    }
+
+    // 5. Probe any additional custom HTTP endpoints (e.g. user-added + Endpoint on 7070/8085...)
+    val customPorts = openPorts.filter { it !in setOf(8083, 8084, 17070, 14000, 14001, 50051) }
+    for (port in customPorts) {
+      val ping = fetchHttpBrief("http://127.0.0.1:$port/api/v1/ping", 500)
+      if (ping.code in 200..299) {
+        sb.append(inspectRouter8084(port)).append('\n')
+      } else {
+        val root = fetchHttpBrief("http://127.0.0.1:$port/", 400)
+        sb.append("Port $port: / -> HTTP ${root.code} ${root.bodyPreview}\n")
+      }
+    }
+
+    // 6. Check MIMS Ranger folder on Internal storage
     val extRoot = Environment.getExternalStorageDirectory()
     val mimsDir = File(extRoot, "MIMS Ranger")
     if (mimsDir.exists() && mimsDir.isDirectory) {
@@ -83,6 +83,113 @@ object LocalWayrenInspector {
       sb.append("โฟลเดอร์ MIMS Ranger: ยังไม่พบที่ ${mimsDir.absolutePath}")
     }
     return sb.toString().trim()
+  }
+
+  private fun inspectRouter8084(port: Int): String {
+    val lines = mutableListOf<String>()
+    val ping = fetchHttpBrief("http://127.0.0.1:$port/api/v1/ping", 600)
+    val pingText = if (ping.code in 200..299) "${ping.code} (${ping.bodyPreview})" else "HTTP ${ping.code}"
+
+    val storageHit = fetchHttpBrief("http://127.0.0.1:$port/api/v1/storage_uuid", 600)
+    val storageUuid = runCatching { JSONObject(storageHit.fullBody).optString("uuid", "") }.getOrDefault("")
+
+    val channelHit = fetchHttpBrief("http://127.0.0.1:$port/api/v1/channel", 800)
+    val channelSummary = summarizeChannels(channelHit.fullBody, channelHit.code)
+
+    lines.add("Wayren REST :$port -> ping: $pingText")
+    if (storageUuid.isNotEmpty()) {
+      lines.add("  storage_uuid: $storageUuid")
+    }
+    lines.add("  /api/v1/channel: $channelSummary")
+    return lines.joinToString("\n")
+  }
+
+  private fun inspectFramework17070(port: Int): String {
+    val lines = mutableListOf<String>()
+    val chHit = fetchHttpBrief("http://127.0.0.1:$port/api/v1/router_channels?router_id=default", 800)
+    val chSummary = summarizeChannels(chHit.fullBody, chHit.code)
+    lines.add("Wayren Mgmt :$port -> router_channels: $chSummary")
+
+    val cfgHit = fetchHttpBrief("http://127.0.0.1:$port/api/v1/config", 1000)
+    if (cfgHit.code in 200..299 && cfgHit.fullBody.isNotBlank()) {
+      lines.add(summarizeConfigKeys(cfgHit.fullBody))
+    }
+
+    val statusHit = fetchHttpBrief("http://127.0.0.1:$port/api/v1/status", 800)
+    if (statusHit.code in 200..299 && statusHit.fullBody.isNotBlank()) {
+      val faults = summarizeStatusFaults(statusHit.fullBody)
+      if (faults.isNotEmpty()) {
+        lines.add("  status: $faults")
+      }
+    }
+    return lines.joinToString("\n")
+  }
+
+  internal fun summarizeChannels(rawJson: String, httpCode: Int): String {
+    if (httpCode !in 200..299) return "HTTP $httpCode"
+    val trimmed = rawJson.trim()
+    if (trimmed.isEmpty()) return "HTTP $httpCode (ว่าง)"
+    return runCatching {
+      val arr = JSONArray(trimmed)
+      if (arr.length() == 0) {
+        "ว่าง [] (ยังไม่มี Channel ข้อความวิ่งผ่าน Router)"
+      } else {
+        val items = (0 until minOf(arr.length(), 8)).map { idx ->
+          val obj = arr.optJSONObject(idx)
+          if (obj != null) {
+            val name = obj.optString("name", obj.optString("channel", "?"))
+            val id = obj.optString("id", obj.optString("oid", ""))
+            if (id.isNotEmpty()) "$name($id)" else name
+          } else {
+            arr.opt(idx)?.toString() ?: "?"
+          }
+        }
+        "พบ ${arr.length()} ช่อง: ${items.joinToString(", ")}"
+      }
+    }.getOrElse {
+      "HTTP $httpCode -> ${trimmed.take(80)}"
+    }
+  }
+
+  internal fun summarizeConfigKeys(rawJson: String): String {
+    return runCatching {
+      val arr = JSONArray(rawJson)
+      val values = mutableMapOf<String, String>()
+      val usbHubs = linkedSetOf<String>()
+      for (i in 0 until arr.length()) {
+        val item = arr.optJSONObject(i) ?: continue
+        val key = item.optString("key", "")
+        val value = item.optString("value", "")
+        if (key.isNotEmpty()) values[key] = value
+        if (key.startsWith("devices.android_companion.usb_")) {
+          val hub = key.removePrefix("devices.android_companion.usb_").substringBefore('.')
+          if (hub.isNotEmpty()) usbHubs.add(hub)
+        }
+      }
+      val voxEn = values["modules.icp_sync.default.groups.mims_voxwave1.__enabled"] ?: "?"
+      val voxDev = values["modules.icp_sync.default.groups.mims_voxwave1.transport.x.device"] ?: "None"
+      val mcEn = values["modules.icp_sync.default.groups.mims_mcast1.__enabled"] ?: "?"
+      val hubStr = if (usbHubs.isEmpty()) "ยังไม่พบ" else usbHubs.joinToString(",")
+      "  config: W-FDC(voxwave)=$voxEn(dev=$voxDev) | FO-FDC=$mcEn | HUB=$hubStr"
+    }.getOrElse {
+      "  config: อ่านไม่สำเร็จ"
+    }
+  }
+
+  private fun summarizeStatusFaults(rawJson: String): String {
+    return runCatching {
+      val arr = JSONArray(rawJson)
+      val parts = mutableListOf<String>()
+      for (i in 0 until arr.length()) {
+        val item = arr.optJSONObject(i) ?: continue
+        val key = item.optString("key", "").removePrefix("modules.")
+        val code = item.optJSONObject("status")?.optString("code", "") ?: ""
+        if (key in setOf("icp_router", "icp_sync", "icp_whmux")) {
+          parts.add("$key=$code")
+        }
+      }
+      parts.joinToString(", ")
+    }.getOrDefault("")
   }
 
   fun pollRestTracks(urlString: String, fallbackId: String): List<ParsedTrack> {

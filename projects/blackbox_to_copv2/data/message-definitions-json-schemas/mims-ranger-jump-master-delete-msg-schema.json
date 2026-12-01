@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Delete Jump Master (JMD)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$j; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "id"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "JMD"
+    },
+    "id": {
+      "type": "string"
+    }
+  }
+}

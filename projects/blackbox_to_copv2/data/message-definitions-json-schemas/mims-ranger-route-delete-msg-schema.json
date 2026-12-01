@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Delete Route (ROUTE_DEL)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$o; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "routeGuid"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "ROUTE_DEL"
+    },
+    "routeGuid": {
+      "type": "string"
+    }
+  }
+}

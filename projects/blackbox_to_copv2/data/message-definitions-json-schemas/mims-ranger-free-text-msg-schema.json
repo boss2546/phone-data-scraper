@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Free Text message (FREE_TXT)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$i; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "messageFromName",
+    "messageFromTrackGuid",
+    "messageToTrackGuids",
+    "messageToChatName",
+    "trackNetworkIps",
+    "messageToTrackNames",
+    "messageCreatedAt",
+    "messageTextMessage",
+    "messageMediaPaths",
+    "messageMediaPathsFileNames",
+    "messageMediaTypes",
+    "messageState"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "FREE_TXT"
+    },
+    "messageFromName": {
+      "type": "string"
+    },
+    "messageFromTrackGuid": {
+      "type": "string"
+    },
+    "messageToTrackGuids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageToChatName": {
+      "type": "string"
+    },
+    "trackNetworkIps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageToTrackNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageCreatedAt": {
+      "type": "integer"
+    },
+    "messageTextMessage": {
+      "type": "string"
+    },
+    "messageMediaPaths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageMediaPathsFileNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageMediaTypes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "messageState": {
+      "type": "integer"
+    }
+  }
+}

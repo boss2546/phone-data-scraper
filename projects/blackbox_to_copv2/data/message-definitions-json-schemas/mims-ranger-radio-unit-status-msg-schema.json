@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Radio Unit Status (RADIO_DATA)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$n; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "radioUnitGuid",
+    "radioUnitName",
+    "radioUnitCreatedAt",
+    "radioUnitUpdatedAt",
+    "ownRadioIp",
+    "sourceRadio",
+    "neighbors"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "RADIO_DATA"
+    },
+    "radioUnitGuid": {
+      "type": "string"
+    },
+    "radioUnitName": {
+      "type": "string"
+    },
+    "radioUnitCreatedAt": {
+      "type": "integer"
+    },
+    "radioUnitUpdatedAt": {
+      "type": "integer"
+    },
+    "ownRadioIp": {
+      "type": "string"
+    },
+    "sourceRadio": {
+      "type": "string"
+    },
+    "neighbors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "neighborRadioGuid": {
+            "type": "string"
+          },
+          "neighborRadioName": {
+            "type": "string"
+          },
+          "neighborRadioCreatedAt": {
+            "type": "integer"
+          },
+          "neighborRadioUpdatedAt": {
+            "type": "integer"
+          },
+          "neighborRadioMacAddress": {
+            "type": "string"
+          },
+          "neighborRadioIp": {
+            "type": "string"
+          },
+          "neighborInterfaceName": {
+            "type": "string"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "RSSI / SINR / SNR link metric"
+            }
+          },
+          "neighborRadioLatitude": {
+            "type": "number"
+          },
+          "neighborRadioLongitude": {
+            "type": "number"
+          },
+          "neighborRadioAltitude": {
+            "type": "number"
+          },
+          "neighborRadioSpeed": {
+            "type": "number"
+          },
+          "distanceToNeighborRadio": {
+            "type": "number"
+          },
+          "neighborLinkQualityStatus": {
+            "type": "string"
+          },
+          "neighborRadioStatus": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

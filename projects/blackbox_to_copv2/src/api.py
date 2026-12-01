@@ -22,7 +22,12 @@ from config.settings import (
     UDP_PORTS,
     WEB_DIR,
 )
-from src.listeners.network_probe import discover_local_ips, discover_serial_ports, probe_tcp_ports
+from src.listeners.network_probe import (
+    discover_local_ips,
+    discover_serial_ports,
+    discover_wayren_lan_peers,
+    probe_tcp_ports,
+)
 from src.listeners.stream_listeners import StreamListenerManager
 from src.services.capture_store import CaptureStore
 from src.services.copv2_bridge import Copv2Bridge
@@ -105,7 +110,7 @@ def create_app(
     def inspector_ui():
         page = WEB_DIR / "inspector.html"
         if page.exists():
-            return FileResponse(page)
+            return FileResponse(page, headers={"Cache-Control": "no-store, max-age=0"})
         return JSONResponse({"message": "inspector.html not found"}, status_code=404)
 
     @app.get("/health")
@@ -122,12 +127,27 @@ def create_app(
         return {
             "local_ips": discover_local_ips(),
             "serial_ports": discover_serial_ports(),
+            "blackbox_lan_peers": discover_wayren_lan_peers(),
             "bindings": listener_mgr.active_bindings,
             "stats": capture_store.get_stats(),
             "forward_config": bridge.get_config(),
+            "wayren_units": capture_store.get_wayren_units(),
             "active_tracks": capture_store.get_active_tracks(),
+            "pending_transfers": capture_store.get_pending_transfers(),
+            "events_feed": capture_store.get_events(limit=50),
+            "received_files": capture_store.get_files(limit=30),
             "recent_captures": capture_store.get_recent_captures(limit=limit),
         }
+
+    @app.get("/api/files/{file_key}", include_in_schema=False)
+    def serve_received_file(file_key: str):
+        info = capture_store.get_file_info(file_key)
+        if not info:
+            return JSONResponse({"error": "File not found"}, status_code=404)
+        fpath, mime = info
+        if not fpath.exists():
+            return JSONResponse({"error": "File missing on disk"}, status_code=404)
+        return FileResponse(fpath, media_type=mime, filename=fpath.name)
 
     @app.post("/api/blackbox/ingest")
     async def ingest_raw(request: Request) -> Dict[str, Any]:

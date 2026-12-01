@@ -148,7 +148,7 @@ fun MainScreen(
                 color = TacticalTextPrimary,
               )
               Text(
-                "ระบบเชื่อมโยงข้อมูลพิกัดยุทธวิธี  |  VER 2.0.2",
+                "ระบบเชื่อมโยงข้อมูลพิกัดยุทธวิธี  |  VER 2.0.3",
                 fontSize = 11.sp,
                 color = TacticalTextSecondary,
               )
@@ -449,7 +449,7 @@ fun MainScreen(
           value = wayrenPollUrl,
           onValueChange = { wayrenPollUrl = it },
           label = { Text("Wayren Local API Endpoint (HTTP JSON Port 8084)") },
-          placeholder = { Text("http://127.0.0.1:8084/api/...", color = TacticalTextSecondary) },
+          placeholder = { Text("http://127.0.0.1:8084/api/v1/channel", color = TacticalTextSecondary) },
           singleLine = true,
           colors = fieldColors,
           shape = RoundedCornerShape(4.dp),
@@ -472,7 +472,7 @@ fun MainScreen(
           },
         ) {
           Text(
-            if (scanning) "กำลังตรวจสอบระบบภายใน..." else "ตรวจสอบพอร์ต 8084 และแฟ้มข้อมูล MIMS",
+            if (scanning) "กำลังตรวจสอบ Wayren API..." else "ตรวจสอบ Wayren API (8084/17070) และแฟ้ม MIMS",
             fontSize = 12.sp,
             color = TacticalCyan,
           )

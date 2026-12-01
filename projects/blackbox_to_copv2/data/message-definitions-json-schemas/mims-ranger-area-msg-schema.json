@@ -1,0 +1,122 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Area (AREA_RX)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$c; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "areaGuid",
+    "missionGuid",
+    "areaType",
+    "areaName",
+    "areaAlias",
+    "areaLatitude",
+    "areaLongitude",
+    "areaAltitude",
+    "areaHeight",
+    "areaCreatedAt",
+    "areaUpdatedAt",
+    "areaRadius",
+    "areaLength",
+    "areaPoints",
+    "areaArea",
+    "areaLineColor",
+    "areaLineThickness",
+    "areaFillColor",
+    "areaRestricted",
+    "areaDescription",
+    "nonRangerOriginated",
+    "shapeOriginator",
+    "sidc"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "AREA_RX"
+    },
+    "areaGuid": {
+      "type": "string"
+    },
+    "missionGuid": {
+      "type": "string"
+    },
+    "areaType": {
+      "type": "integer"
+    },
+    "areaName": {
+      "type": "string"
+    },
+    "areaAlias": {
+      "type": "string"
+    },
+    "areaLatitude": {
+      "type": "number"
+    },
+    "areaLongitude": {
+      "type": "number"
+    },
+    "areaAltitude": {
+      "type": "number"
+    },
+    "areaHeight": {
+      "type": "number"
+    },
+    "areaCreatedAt": {
+      "type": "integer"
+    },
+    "areaUpdatedAt": {
+      "type": "integer"
+    },
+    "areaRadius": {
+      "type": "number"
+    },
+    "areaLength": {
+      "type": "number"
+    },
+    "areaPoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "areaArea": {
+      "type": "number"
+    },
+    "areaLineColor": {
+      "type": "string"
+    },
+    "areaLineThickness": {
+      "type": "integer"
+    },
+    "areaFillColor": {
+      "type": "string"
+    },
+    "areaRestricted": {
+      "type": "boolean"
+    },
+    "areaDescription": {
+      "type": "string"
+    },
+    "nonRangerOriginated": {
+      "type": "boolean"
+    },
+    "shapeOriginator": {
+      "type": "string"
+    },
+    "sidc": {
+      "type": "string"
+    }
+  }
+}

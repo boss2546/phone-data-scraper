@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Jump Master (JM)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$k; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "jumpGuid",
+    "jumpName",
+    "reporterGuid",
+    "jumpOriginatorGuid",
+    "jumpType",
+    "jumpAtAGL",
+    "openAtAGL",
+    "kFactor",
+    "forwardThrowInMeters",
+    "aircraftCourseInDegrees",
+    "safeFactorAssembly",
+    "safeFactorLanding",
+    "numberOfElements",
+    "windDataInputMode",
+    "windDataTimestampIsoUtc",
+    "jumpWaypoints",
+    "nonRangerOriginated"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "JM"
+    },
+    "jumpGuid": {
+      "type": "string"
+    },
+    "jumpName": {
+      "type": "string"
+    },
+    "reporterGuid": {
+      "type": "string"
+    },
+    "jumpOriginatorGuid": {
+      "type": "string"
+    },
+    "jumpType": {
+      "type": "integer"
+    },
+    "jumpAtAGL": {
+      "type": "integer"
+    },
+    "openAtAGL": {
+      "type": "integer"
+    },
+    "kFactor": {
+      "type": "integer"
+    },
+    "forwardThrowInMeters": {
+      "type": "integer"
+    },
+    "aircraftCourseInDegrees": {
+      "type": "integer"
+    },
+    "safeFactorAssembly": {
+      "type": "integer"
+    },
+    "safeFactorLanding": {
+      "type": "integer"
+    },
+    "numberOfElements": {
+      "type": "integer"
+    },
+    "windDataInputMode": {
+      "type": "integer"
+    },
+    "windDataTimestampIsoUtc": {
+      "type": "string"
+    },
+    "jumpWaypoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "nonRangerOriginated": {
+      "type": "boolean"
+    }
+  }
+}

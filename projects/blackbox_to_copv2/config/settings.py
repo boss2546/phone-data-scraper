@@ -35,10 +35,10 @@ SERVER_PORT = int(os.getenv("BLACKBOX_SERVER_PORT", "8097"))
 UDP_PORTS = _parse_int_list("BLACKBOX_UDP_PORTS", "43211,43210,14000,6969")
 UDP_MULTICAST_GROUPS = _parse_str_list(
     "BLACKBOX_MULTICAST_GROUPS",
-    "239.255.225.160,239.255.225.150,225.10.67.39,239.2.3.1",
+    "239.255.225.160,239.255.225.150,239.255.255.150,225.10.67.39,239.2.3.1",
 )
-# 14001 = Wayren/Raw TCP receiver, 8088 = CoT TCP receiver
-TCP_PORTS = _parse_int_list("BLACKBOX_TCP_PORTS", "14001,8088")
+# 14001 = Wayren/Raw TCP receiver, 8088 = CoT TCP receiver, 43594 = MIMS TCP File Transfer (ICD 4.1)
+TCP_PORTS = _parse_int_list("BLACKBOX_TCP_PORTS", "14001,8088,43594")
 
 # COPv2 Downstream Target Settings
 COPV2_INGEST_URL = os.getenv(

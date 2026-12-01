@@ -3,9 +3,55 @@
 from __future__ import annotations
 
 import glob
+import re
 import socket
 import subprocess
 from typing import Dict, List
+
+_ARP_LINE_RE = re.compile(
+    r"\((?P<ip>\d+\.\d+\.\d+\.\d+)\)\s+at\s+(?P<mac>[0-9a-f:]+)\s+on\s+(?P<iface>\S+)",
+    re.IGNORECASE,
+)
+
+
+def _normalize_mac(mac: str) -> str:
+    parts = [p.zfill(2).lower() for p in mac.split(":") if p]
+    return ":".join(parts)
+
+
+def discover_wayren_lan_peers() -> List[Dict[str, object]]:
+    """Inspect OS ARP table for remote Wayren HUB Ethernet peers (excluding this host's own IPs)."""
+    peers: List[Dict[str, object]] = []
+    local_ip_set = {item.get("ip") for item in discover_local_ips() if item.get("ip")}
+    try:
+        out = subprocess.check_output(["arp", "-a"], text=True, timeout=1.5)
+    except Exception:
+        return peers
+
+    for line in out.splitlines():
+        m = _ARP_LINE_RE.search(line)
+        if not m:
+            continue
+        ip = m.group("ip")
+        if ip in local_ip_set or " permanent " in f" {line} ":
+            continue
+        mac_norm = _normalize_mac(m.group("mac"))
+        iface = m.group("iface")
+        if mac_norm in ("(incomplete)", "ff:ff:ff:ff:ff:ff"):
+            continue
+        is_wayren = mac_norm.startswith("f8:2b:e6")
+        if is_wayren or ip.startswith("192.168.99."):
+            hub_serial = mac_norm.replace(":", "").upper() if is_wayren else ""
+            peers.append(
+                {
+                    "ip": ip,
+                    "mac": mac_norm,
+                    "iface": iface,
+                    "hub_serial": hub_serial,
+                    "is_wayren_hub": is_wayren,
+                }
+            )
+    return peers
 
 
 def discover_local_ips() -> List[Dict[str, str]]:

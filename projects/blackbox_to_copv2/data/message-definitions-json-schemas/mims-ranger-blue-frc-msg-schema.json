@@ -1,0 +1,88 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Blue Force Track (BLUE_FRC)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$h; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "missionGuid",
+    "missionType",
+    "missionName",
+    "missionCreatedAt",
+    "missionCountryName",
+    "trackGuid",
+    "trackName",
+    "trackUpdatedAt",
+    "trackLatitude",
+    "trackLongitude",
+    "trackAltitude",
+    "trackSpeed",
+    "trackBearing",
+    "trackLiveStreamUri",
+    "trackIU",
+    "trackOriginator",
+    "trackBattleDimension",
+    "tacticalOperationMode"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "BLUE_FRC"
+    },
+    "missionGuid": {
+      "type": "string"
+    },
+    "missionType": {
+      "type": "integer"
+    },
+    "missionName": {
+      "type": "string"
+    },
+    "missionCreatedAt": {
+      "type": "integer"
+    },
+    "missionCountryName": {
+      "type": "string"
+    },
+    "trackGuid": {
+      "type": "string"
+    },
+    "trackName": {
+      "type": "string"
+    },
+    "trackUpdatedAt": {
+      "type": "integer"
+    },
+    "trackLatitude": {
+      "type": "number"
+    },
+    "trackLongitude": {
+      "type": "number"
+    },
+    "trackAltitude": {
+      "type": "number"
+    },
+    "trackSpeed": {
+      "type": "number"
+    },
+    "trackBearing": {
+      "type": "number"
+    },
+    "trackLiveStreamUri": {
+      "type": "string"
+    },
+    "trackIU": {
+      "type": "boolean"
+    },
+    "trackOriginator": {
+      "type": "string"
+    },
+    "trackBattleDimension": {
+      "type": "integer"
+    },
+    "tacticalOperationMode": {
+      "type": "integer"
+    }
+  }
+}

@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blackbox (Wayren / MIMS) → COPv2 — Dev Briefing (2026-12-01)</title>
+  <style>
+    :root {
+      --bg: #070d14;
+      --surface: #0e1722;
+      --surface-2: #152232;
+      --border: #24374d;
+      --text: #f1f6fb;
+      --muted: #9ab0c7;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --purple: #a78bfa;
+      --slide-w: 1280px;
+      --slide-h: 720px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #03060a;
+      color: var(--text);
+      font-family: "SF Pro Text", "Sukhumvit Set", "Thonburi", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @media screen {
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        overflow: hidden;
+      }
+      .deck-viewport {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 18px 56px;
+      }
+      .slide {
+        display: none;
+        width: var(--slide-w);
+        height: var(--slide-h);
+        transform-origin: center center;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72);
+        border-radius: 14px;
+        border: 1px solid var(--border);
+      }
+      .slide.active { display: flex; }
+      body.overview-mode { overflow: auto; display: block; }
+      body.overview-mode .deck-viewport {
+        height: auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+        gap: 20px;
+        padding: 24px 24px 80px;
+      }
+      body.overview-mode .slide {
+        display: flex !important;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        transform: none !important;
+        cursor: pointer;
+      }
+    }
+
+    @page { size: 1280px 720px; margin: 0; }
+    @media print {
+      html, body { background: var(--bg); margin: 0; padding: 0; }
+      .deck-viewport { display: block; padding: 0; margin: 0; }
+      .slide {
+        display: flex !important;
+        width: 1280px !important;
+        height: 720px !important;
+        transform: none !important;
+        page-break-after: always;
+        break-after: page;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+      .nav-bar { display: none !important; }
+    }
+
+    .slide {
+      background:
+        radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.11), transparent 36%),
+        radial-gradient(circle at 12% 88%, rgba(52, 211, 153, 0.08), transparent 34%),
+        var(--bg);
+      flex-direction: column;
+      padding: 28px 38px 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 11px;
+      margin-bottom: 16px;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 4px;
+    }
+
+    h1 { margin: 0; font-size: 33px; line-height: 1.2; font-weight: 800; }
+    h2 { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 800; }
+    h3 { margin: 0 0 8px; font-size: 16.5px; color: var(--cyan); font-weight: 700; }
+
+    .slide-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .cols-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .cols-equal {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .card.highlight {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.09), rgba(14, 23, 34, 0.96));
+    }
+    .card.warn {
+      border-color: rgba(251, 191, 36, 0.5);
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.09), rgba(14, 23, 34, 0.96));
+    }
+    .card.ok {
+      border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(180deg, rgba(52, 211, 153, 0.09), rgba(14, 23, 34, 0.96));
+    }
+
+    p { margin: 0 0 7px; font-size: 15.5px; line-height: 1.48; }
+    ul { margin: 0; padding-left: 20px; }
+    li { font-size: 15px; line-height: 1.5; margin-bottom: 7px; }
+    li:last-child { margin-bottom: 0; }
+    .muted { color: var(--muted); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #bce8ff;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      white-space: nowrap;
+    }
+    .pill.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
+    .pill.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); }
+    .pill.err { color: var(--red); border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.12); }
+    .pill.cyan { color: var(--cyan); border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td {
+      padding: 9px 11px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+      line-height: 1.4;
+    }
+    th {
+      color: var(--cyan);
+      font-weight: 700;
+      font-size: 13px;
+      background: rgba(21, 34, 50, 0.75);
+    }
+
+    .photo-box {
+      background: #05090e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      min-height: 0;
+      flex: 1;
+    }
+    .photo-box.contain img { object-fit: contain; background: #060b11; }
+    .photo-caption {
+      font-size: 12px;
+      color: var(--text);
+      padding: 6px 10px;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      line-height: 1.35;
+    }
+
+    .photo-grid-4 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat-val { font-size: 22px; font-weight: 800; color: var(--green); line-height: 1.15; }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .svg-wrap {
+      background: #08101a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      min-height: 0;
+    }
+    .svg-wrap svg { width: 100%; height: 100%; max-height: 100%; }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: var(--cyan);
+      font-size: 12px;
+      font-weight: 800;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+
+    .nav-bar {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(14, 23, 34, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      z-index: 100;
+    }
+    .nav-bar button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-bar button:hover { border-color: var(--cyan); color: var(--cyan); }
+    .nav-bar span { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <div class="deck-viewport">
+
+    <!-- ==================== SLIDE 1 ==================== -->
+    <section class="slide active">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Dev Team Key-Points Briefing · Updated 1 ธ.ค. 2026</div>
+          <h1>📡 Blackbox (Wayren / MIMS) → COPv2</h1>
+        </div>
+        <span class="slide-num">01 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:12px; justify-content:space-between;">
+            <div class="card highlight">
+              <h3>🎯 โจทย์หลักคำเดียวจบ</h3>
+              <p style="font-size:18.5px; font-weight:700; color:#fff; margin-bottom:8px;">
+                รับพิกัดเพื่อนที่ส่งผ่าน <span style="color:var(--amber);">วิทยุสนาม</span> → ดึงออกจาก <span style="color:var(--cyan);">MIMS / Wayren</span> → ยิงผ่าน <span style="color:var(--green);">ซิม 4G/5G เข้า COPv2</span>
+              </p>
+              <p class="muted" style="font-size:14px; margin:0;">
+                ข้อจำกัดวันนี้: ยังไม่มีวิทยุ ICOM + สาย 12-pin จริง 2 ชุด → สรุปพอร์ตทั้งหมด จุดคุมกล่อง + ประตู API จริงที่เจอบนเครื่องให้ทีม Dev
+              </p>
+            </div>
+
+            <div class="card">
+              <h3>📌 ประเด็นสำคัญในสไลด์ชุดนี้</h3>
+              <ul>
+                <li><strong>อุปกรณ์ที่มี</strong> vs <strong>ของที่ยังขาด</strong> + <strong>ผังต่อระบบ</strong></li>
+                <li><strong>สรุปพอร์ตทั้งหมด</strong> (แยกฝั่งตัวกล่อง HUB vs ฝั่งแอป MIMS/Wayren)</li>
+                <li><strong>วิธีควบคุมกล่องดำ</strong> ผ่าน 4 หน้าเมนูหลักใน Wayren UI</li>
+                <li><strong>วงจรข้างในแอป</strong> (<code>LocalSocket</code> / <code>:8083</code> / <code>:8084</code> / <code>:17070</code>)</li>
+                <li><strong>ช่องทางดึงข้อมูลออก (5 ท่า)</strong> แบบซื่อสัตย์ตามหลักฐาน</li>
+                <li><strong>ไม่มีวิทยุ → เทสท่าไหนแทนได้ + ประเด็นคุย Dev</strong></li>
+              </ul>
+            </div>
+
+            <div class="stat-strip">
+              <div class="stat-box"><div class="stat-val">2 กล่อง</div><div class="stat-lbl">Wayren HUB</div></div>
+              <div class="stat-box"><div class="stat-val">2,942</div><div class="stat-lbl">Packets (26–27 พ.ย.)</div></div>
+              <div class="stat-box"><div class="stat-val">102 รูป</div><div class="stat-lbl">Wayren UI จริง</div></div>
+              <div class="stat-box"><div class="stat-val" style="color:var(--cyan);">v2.0.3</div><div class="stat-lbl">Relay (10/10 PASS)</div></div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-rows: 1fr 1fr; gap:12px; min-height:0;">
+            <div class="photo-box">
+              <img src="../assets/hardware/01_wayren_hub_front.jpg" alt="Wayren HUB" />
+              <div class="photo-caption">📸 กล่องดำ Wayren HUB จริง (USB / AD1 / AD2 / BT / ETH)</div>
+            </div>
+            <div class="photo-box">
+              <img src="../assets/hardware/35_inspector_live_7_tracks.png" alt="Live Inspector" />
+              <div class="photo-caption">📸 Mac Bridge (:8097) รับ CoT + ASPIS สดครบ 7 Tracks</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">01 · คลังอุปกรณ์</div>
+          <h2>🧰 อุปกรณ์ที่มีทั้งหมด vs ของที่ยังขาด</h2>
+        </div>
+        <span class="slide-num">02 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="card ok">
+              <h3 style="color:var(--green);">✅ ของที่มีพร้อมใช้งานแล้ว</h3>
+              <ul>
+                <li><strong>Wayren HUB x2:</strong> <code>F82BE6600115</code> &amp; <code>F82BE6600123</code> (rev3.3)</li>
+                <li><strong>มือถือฐาน:</strong> Samsung <code>SM-G766B</code> (Android 16 + MIMS Ranger)</li>
+                <li><strong>สายกล่องดำ:</strong> USB 6-pin, LAN 4-pin (<code>100M</code>), เสา BT SMA</li>
+                <li><strong>Docking:</strong> <code>ORICO PW11-10P</code> (ต่อ LAN ตรงปิด Wi-Fi ได้จริง)</li>
+                <li><strong>ระบบของเรา:</strong> Android <code>MIMS-COPv2 v2.0.3</code> + Mac Bridge <code>:8097</code></li>
+                <li><strong>ไฟล์หลักฐานจากเครื่อง:</strong> <code>persistent-config.json</code> (<code>30 KB</code>), <code>wayren_plugin.apk</code>, รูป UI <code>102</code> รูป</li>
+              </ul>
+            </div>
+
+            <div class="card warn">
+              <h3 style="color:var(--amber);">⚠️ ของที่ยังขาด (รอสาย &amp; วิทยุ)</h3>
+              <ul>
+                <li><strong>วิทยุ ICOM 2 ชุด</strong> + <strong>สาย 12-pin <code>AD1/AD2</code> 2 เส้น</strong></li>
+                <li><strong>หัวแปลง <code>USB-A ↔ USB-C</code> 1 ตัว</strong> (เสียบกล่องเข้า ORICO)</li>
+                <li><strong>สเปก / E2E Test:</strong> Wayren SDK docs (<code>.proto</code> / <code>DomainEnvelope</code>) และ Payload จริงฝั่ง COPv2 Server</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="photo-grid-4">
+            <div class="photo-box">
+              <img src="../assets/hardware/07_galaxy_xcover7_pro.jpg" alt="SM-G766B" />
+              <div class="photo-caption">Samsung XCover7 Pro (SM-G766B)</div>
+            </div>
+            <div class="photo-box">
+              <img src="../assets/hardware/04_usb_cable_full.jpg" alt="USB 6-pin" />
+              <div class="photo-caption">สาย USB 6-pin + เสา Bluetooth</div>
+            </div>
+            <div class="photo-box">
+              <img src="../assets/hardware/06_ethernet_adapter_cable.jpg" alt="LAN 4-pin" />
+              <div class="photo-caption">สาย LAN 4-pin ↔ RJ45 (ETH)</div>
+            </div>
+            <div class="photo-box">
+              <img src="../assets/hardware/42_orico_hub_wired_phone_blackbox.jpg" alt="ORICO + Hub" />
+              <div class="photo-caption">ชุดต่อจริง: ORICO + มือถือ + กล่องดำ</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">02 · ผังการต่อฮาร์ดแวร์และเส้นทางข้อมูล</div>
+          <h2>🔌 ผังการเชื่อมต่อทั้งระบบ (วิทยุ → กล่องดำ → มือถือ → ซิม 4G/5G / LAN)</h2>
+        </div>
+        <span class="slide-num">03 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="svg-wrap">
+          <svg viewBox="0 0 1180 410" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrC" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#38bdf8"/></marker>
+              <marker id="arrA" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24"/></marker>
+              <marker id="arrG" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#34d399"/></marker>
+            </defs>
+
+            <rect x="16" y="16" width="275" height="374" rx="12" fill="#0f1b29" stroke="#263c54" stroke-width="1.5"/>
+            <text x="34" y="44" fill="#38bdf8" font-size="14" font-weight="700">1. ฝั่งเพื่อน (Offline)</text>
+
+            <rect x="345" y="16" width="445" height="374" rx="12" fill="#0f1b29" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.5"/>
+            <text x="363" y="44" fill="#34d399" font-size="14" font-weight="700">2. ฝั่งเครื่องฐาน (Gateway + ซิม 4G/5G)</text>
+
+            <rect x="845" y="16" width="318" height="374" rx="12" fill="#0f1b29" stroke="#a78bfa" stroke-opacity="0.5" stroke-width="1.5"/>
+            <text x="863" y="44" fill="#a78bfa" font-size="14" font-weight="700">3. อินเทอร์เน็ต &amp; COPv2</text>
+
+            <rect x="36" y="70" width="235" height="72" rx="8" fill="#162536" stroke="#38bdf8"/>
+            <text x="153" y="102" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">มือถือเพื่อน (MIMS)</text>
+            <text x="153" y="124" fill="#9ab0c7" font-size="12.5" text-anchor="middle">ส่งพิกัด Blue Force</text>
+
+            <rect x="36" y="180" width="235" height="72" rx="8" fill="#162536" stroke="#38bdf8"/>
+            <text x="153" y="212" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">กล่องดำ Wayren HUB #2</text>
+            <text x="153" y="234" fill="#9ab0c7" font-size="12.5" text-anchor="middle">Modem VoxWave (เสียง)</text>
+
+            <rect x="36" y="294" width="235" height="74" rx="8" fill="#231c10" stroke="#fbbf24" stroke-dasharray="6 4"/>
+            <text x="153" y="326" fill="#fbbf24" font-size="15" font-weight="700" text-anchor="middle">วิทยุ ICOM เพื่อน (รอสาย)</text>
+            <text x="153" y="348" fill="#d9b664" font-size="12.5" text-anchor="middle">สาย 12-pin (AD1/AD2)</text>
+
+            <line x1="153" y1="142" x2="153" y2="176" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrC)"/>
+            <text x="165" y="164" fill="#9ab0c7" font-size="11.5">USB 6-pin</text>
+            <line x1="153" y1="252" x2="153" y2="290" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrA)"/>
+            <text x="165" y="276" fill="#fbbf24" font-size="11.5">A1 Audio+PTT</text>
+
+            <path d="M 271 331 L 365 331" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="6 4" fill="none" marker-end="url(#arrA)"/>
+            <text x="318" y="314" fill="#fbbf24" font-size="12.5" font-weight="700" text-anchor="middle">RF วิทยุ</text>
+
+            <rect x="369" y="294" width="215" height="74" rx="8" fill="#231c10" stroke="#fbbf24" stroke-dasharray="6 4"/>
+            <text x="476" y="326" fill="#fbbf24" font-size="15" font-weight="700" text-anchor="middle">วิทยุ ICOM ฐาน (รอสาย)</text>
+            <text x="476" y="348" fill="#d9b664" font-size="12.5" text-anchor="middle">สาย 12-pin (AD1/AD2)</text>
+
+            <rect x="369" y="180" width="215" height="72" rx="8" fill="#162536" stroke="#34d399"/>
+            <text x="476" y="212" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">กล่องดำ HUB #1 (0115)</text>
+            <text x="476" y="234" fill="#9ab0c7" font-size="12.5" text-anchor="middle">ถอดเสียง → USB Data</text>
+
+            <rect x="369" y="70" width="215" height="72" rx="8" fill="#162536" stroke="#34d399"/>
+            <text x="476" y="102" fill="#fff" font-size="14.5" font-weight="700" text-anchor="middle">ORICO Dock (ถ้าต่อ LAN)</text>
+            <text x="476" y="124" fill="#9ab0c7" font-size="12" text-anchor="middle">เสียบกล่องช่อง USB-A สีฟ้า</text>
+
+            <rect x="615" y="70" width="158" height="196" rx="8" fill="#132b24" stroke="#34d399" stroke-width="2"/>
+            <text x="694" y="104" fill="#34d399" font-size="15" font-weight="700" text-anchor="middle">SM-G766B</text>
+            <text x="694" y="127" fill="#fff" font-size="13" font-weight="600" text-anchor="middle">MIMS + Wayren</text>
+            <line x1="632" y1="146" x2="756" y2="146" stroke="#285043"/>
+            <text x="694" y="172" fill="#fff" font-size="13" font-weight="600" text-anchor="middle">MIMS-COPv2</text>
+            <text x="694" y="195" fill="#34d399" font-size="12.5" text-anchor="middle">Relay v2.0.3</text>
+            <text x="694" y="218" fill="#9ab0c7" font-size="11.5" text-anchor="middle">ดักภายใน (127.0.0.1)</text>
+            <text x="694" y="240" fill="#fbbf24" font-size="11.5" font-weight="700" text-anchor="middle">→ ยิง Outbound 4G/5G</text>
+
+            <line x1="476" y1="294" x2="476" y2="256" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrA)"/>
+            <line x1="476" y1="180" x2="476" y2="146" stroke="#34d399" stroke-width="2" marker-end="url(#arrG)"/>
+            <line x1="584" y1="106" x2="611" y2="106" stroke="#34d399" stroke-width="2" marker-end="url(#arrG)"/>
+            <path d="M 584 216 C 600 216, 598 196, 611 196" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrC)"/>
+            <rect x="550" y="266" width="114" height="20" rx="5" fill="#0f1b29" stroke="#24374d"/>
+            <text x="607" y="280" fill="#38bdf8" font-size="11" font-weight="600" text-anchor="middle">หรือเสียบ USB ตรง</text>
+
+            <rect x="868" y="70" width="272" height="106" rx="8" fill="#162536" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="1004" y="104" fill="#38bdf8" font-size="15.5" font-weight="700" text-anchor="middle">Mac Bridge (:8097)</text>
+            <text x="1004" y="128" fill="#fff" font-size="13" text-anchor="middle">blackbox_to_copv2 (ชุดทดสอบ)</text>
+            <text x="1004" y="152" fill="#34d399" font-size="12" text-anchor="middle">SSE + JSONL + Ingest</text>
+
+            <rect x="868" y="246" width="272" height="114" rx="8" fill="#1d1832" stroke="#a78bfa" stroke-width="1.8"/>
+            <text x="1004" y="282" fill="#a78bfa" font-size="16" font-weight="700" text-anchor="middle">COPv2 Server จริง</text>
+            <text x="1004" y="308" fill="#fff" font-size="13" text-anchor="middle">Outbound HTTP/HTTPS (ไม่ติด NAT ซิม)</text>
+            <text x="1004" y="332" fill="#34d399" font-size="12.5" text-anchor="middle">แสดงจุดเพื่อน Blue Force สด</text>
+
+            <line x1="773" y1="118" x2="864" y2="118" stroke="#34d399" stroke-width="2.2" marker-end="url(#arrG)"/>
+            <text x="818" y="108" fill="#34d399" font-size="11.5" font-weight="700" text-anchor="middle">Wi-Fi / LAN</text>
+
+            <path d="M 773 224 C 815 224, 815 302, 864 302" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="5 4" fill="none" marker-end="url(#arrC)"/>
+            <rect x="778" y="254" width="92" height="22" rx="5" fill="#08101a" stroke="#a78bfa"/>
+            <text x="824" y="269" fill="#d8b4fe" font-size="11" font-weight="700" text-anchor="middle">ซิม 4G/5G ยิงตรง</text>
+
+            <line x1="1004" y1="176" x2="1004" y2="242" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrC)"/>
+            <text x="1015" y="214" fill="#38bdf8" font-size="11.5" font-weight="700">SSE / POST</text>
+          </svg>
+        </div>
+
+        <div class="cols-3">
+          <div class="card" style="padding:10px 13px;"><p style="margin:0; font-size:13.5px;"><strong>⚡ ORICO:</strong> กล่องดำห้ามเสียบช่อง <code>PD 100W</code> ต้องเสียบช่อง <code>USB-A</code></p></div>
+          <div class="card" style="padding:10px 13px;"><p style="margin:0; font-size:13.5px;"><strong>🌐 ซิม 4G/5G:</strong> ให้มือถือเป็นฝ่ายยิง Outbound ออกไปหา Server จะไม่ติดปัญหา IP ซิมเปลี่ยน</p></div>
+          <div class="card" style="padding:10px 13px;"><p style="margin:0; font-size:13.5px;"><strong>🔋 แบตกล่องดำ:</strong> ชาร์จด้วยหัว Type-C PD (พอร์ต USB Mac จ่ายไฟไม่พอ)</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4 (HARDWARE PORTS + EVIDENCE) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">03 · แผนที่พอร์ตฝั่งอุปกรณ์ (Wayren HUB Hardware) + หลักฐานจริง</div>
+          <h2>📦 พอร์ตฝั่งตัวกล่อง Wayren HUB มีกี่พอร์ต? (5 ช่องต่อจริง + ที่มา)</h2>
+        </div>
+        <span class="slide-num">04 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:10px; justify-content:space-between;">
+            <div class="card ok" style="padding:11px 14px; flex:1;">
+              <table style="font-size:13.2px;">
+                <thead>
+                  <tr>
+                    <th style="width:23%;">พอร์ต → ในแอป</th>
+                    <th style="width:29%;">ที่มาหลักฐานจริง</th>
+                    <th style="width:48%;">การทำงานระดับรับ-ส่ง &amp; ดึงข้อมูล</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>AD1</code> (12-pin)<br/>→ <code>A1 / D1</code></td>
+                    <td><code>Datasheet v3.3</code> +<br/><code>Overview Devices</code></td>
+                    <td><strong>รับ+ส่งเสียง ICOM (<code>VoxWave</code>)</strong> + PTT ผ่าน <code>W-FDC Modem</code> และรองรับ LRF (<code>D0</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><code>AD2</code> (12-pin)<br/>→ <code>A2 / D2</code></td>
+                    <td><code>Datasheet v3.3</code> +<br/><code>Overview Devices</code></td>
+                    <td>เหมือน <code>AD1</code> สำหรับวิทยุชุดที่ 2 หรือ LRF (<code>D1</code>) — ปรับพอร์ตได้ในช่อง <code>Device</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>ETH</code> (4-pin)<br/>→ <code>ETH (100M)</code></td>
+                    <td><code>Datasheet v3.3</code> +<br/><code>WHMUX Docs</code></td>
+                    <td>ต่อสาย LAN / IP Radio เท่านั้น (คู่มือยืนยัน <code>IP stack</code> <strong>ไม่มีผลกับ <code>Ax/Dx</code></strong>)</td>
+                  </tr>
+                  <tr>
+                    <td><code>USB</code> (6-pin)<br/>→ <code>3853:0001</code></td>
+                    <td>USB Popup +<br/><code>DEX (LocalSocket)</code></td>
+                    <td><strong>ท่อหลักเข้ามือถือ:</strong> Android เปิด USB FD → <code>LocalSocket</code> → <code>icp_whmux</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>BT</code> (ขั้ว SMA)<br/>→ Bluetooth</td>
+                    <td>ตัวเครื่องจริง +<br/><code>persistent-config</code></td>
+                    <td>เชื่อมกล่องไร้สาย (ปัจจุบันปิด <code>allow_bt=false</code> ใช้สาย USB แทน)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card warn" style="flex:0 0 auto; padding:10px 14px;">
+              <p style="margin:0; font-size:13.8px; font-weight:600;">
+                📌 <strong>สรุประดับดึงข้อมูล:</strong> วิทยุ ICOM <strong>ทั้งรับและส่งผ่านรู <code>AD1/AD2</code> เส้นเดียวกัน</strong> (สลับคีย์ PTT) แล้วแปลงส่งเข้ามือถือผ่านสาย <strong><code>USB 6-pin</code></strong> เท่านั้น ไม่ได้ส่ง UDP เข้ากล่อง
+              </p>
+            </div>
+          </div>
+
+          <div class="photo-grid-4">
+            <div class="photo-box contain">
+              <img src="../assets/hardware/01_wayren_hub_front.jpg" alt="HUB Front Ports" />
+              <div class="photo-caption">1) ตัวกล่องจริง: เห็นครบ AD1, AD2, USB, BT, ETH</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/13_config_overview_devices_connected/01_overview_devices_hub_F82BE6600115_all_5_ports.png" alt="Overview 5 Ports" />
+              <div class="photo-caption">2) แอปเจอจริง: A1/A2 (Analog), D1/D2, ETH ของ 0115</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/03_config_hubs_whmux_device/09_whmux_ip_settings_enable_ip_stack_ax_dx.jpg" alt="Ax Dx Independent" />
+              <div class="photo-caption">3) Docs ยืนยัน: IP stack ไม่กระทบพอร์ต Ax/Dx</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/hardware/04_usb_cable_full.jpg" alt="USB 6-pin Cable" />
+              <div class="photo-caption">4) สาย USB 6-pin + เสา BT เชื่อมกล่องเข้ามือถือ</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5 (SOFTWARE PORTS + EVIDENCE) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">04 · แผนที่พอร์ตฝั่งแอปบนมือถือ (Wayren + MIMS + Relay) + หลักฐานจริง</div>
+          <h2>📱 พอร์ตฝั่งแอปมีกี่พอร์ต? แต่ละพอร์ตดึงอะไรได้บ้าง &amp; รู้ได้ไง?</h2>
+        </div>
+        <span class="slide-num">05 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:10px; justify-content:space-between;">
+            <div class="card highlight" style="padding:10px 13px; flex:1;">
+              <table style="font-size:12.8px;">
+                <thead>
+                  <tr>
+                    <th style="width:27%;">พอร์ต / ช่อง</th>
+                    <th style="width:26%;">ที่มาหลักฐานจริง</th>
+                    <th style="width:47%;">การทำงานระดับดึงข้อมูล (Extraction)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background: rgba(56, 189, 248, 0.10);">
+                    <td>TCP <code>127.0.0.1:8084</code><br/>(Wayren REST+WS)</td>
+                    <td>UI <code>REST</code> + <code>libicp</code> +<br/><code>v2.0.3 (200 pong)</code></td>
+                    <td><strong>จุดดึงหลักจาก Router:</strong> <code>GET /api/v1/channel</code> → <code>/api/v1/message</code> หรือ WS <code>/stream_all_new_messages</code></td>
+                  </tr>
+                  <tr>
+                    <td>TCP <code>127.0.0.1:8083</code><br/>(Wayren gRPC)</td>
+                    <td>UI <code>gRPC</code> + <code>/proc/net/tcp</code> +<br/><code>libicp</code></td>
+                    <td><code>MessageService</code> (7 RPCs เช่น <code>FetchMessagesByChannel</code>) โครงสร้างเดียวกับ <code>8084</code></td>
+                  </tr>
+                  <tr>
+                    <td>TCP <code>127.0.0.1:17070</code><br/>(Wayren Mgmt)</td>
+                    <td><code>/proc/net/tcp</code> + <code>curl 200</code> +<br/><code>v2.0.3</code></td>
+                    <td>อ่าน/คุม Config (<code>W-FDC/FO-FDC</code>, <code>HUB</code>), Status, และ <code>/router_channels?router_id=default</code></td>
+                  </tr>
+                  <tr>
+                    <td>UDP <code>14000</code><br/>(<code>225.10.67.39</code>)</td>
+                    <td>UI <code>FO-FDC MC</code> +<br/><code>persistent-config</code></td>
+                    <td>ซิงค์ข้ามเครื่องวง <strong>Wi-Fi/LAN (<code>OFF</code>)</strong> — ไม่ใช่วิทยุ Analog <code>VoxWave</code></td>
+                  </tr>
+                  <tr>
+                    <td>UDP <code>43211</code> / <code>43210</code><br/>+ <code>XML</code></td>
+                    <td>MIMS Settings (<code>#44–45</code>)<br/>+ จับสด <code>2,942 pkts</code></td>
+                    <td><code>43211</code> ส่ง <strong>Own-unit</strong> / <code>43210</code> ASPIS / <code>lastKnownPositions.xml</code> (รอเทสว่าเพื่อนลงไหม)</td>
+                  </tr>
+                  <tr>
+                    <td>TCP <code>8097</code> / <code>443</code><br/>(Relay Outbound)</td>
+                    <td><code>ForwarderService.kt</code> +<br/><code>Copv2HttpClient.kt</code></td>
+                    <td><strong>ขาออกของเรา:</strong> ยิง JSON เข้า Mac Bridge (<code>8097</code>) หรือ <strong>COPv2 Server ผ่าน 4G/5G</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="photo-grid-4">
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/05_config_apis_grpc/03_grpc_type_address_127_0_0_1_8083.jpg" alt="gRPC 8083" />
+              <div class="photo-caption">1) Wayren APIS: gRPC ที่ 127.0.0.1:8083</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/06_config_apis_rest/03_rest_address_127_0_0_1_8084.jpg" alt="REST 8084" />
+              <div class="photo-caption">2) Wayren APIS: REST ที่ 127.0.0.1:8084</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/hardware/44_mims_eth_aspis_cot_settings.jpg" alt="ASPIS 43210" />
+              <div class="photo-caption">3) MIMS Settings: ASPIS 43210 + CoT Multicast IP</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/hardware/45_mims_cot_43211_transmitting.jpg" alt="CoT 43211 Own-unit" />
+              <div class="photo-caption">4) MIMS Settings: CoT 43211 ("Transmitting own-unit position")</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6 (4-MENU CONTROL) ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">05 · สำรวจจากเมนูจริงบนเครื่อง 102 รูป (wayren_ui_walkthrough)</div>
+          <h2>🎮 ใช้แอป Wayren ควบคุมกล่องดำยังไง? (สรุปง่าย 4 หน้าหลัก)</h2>
+        </div>
+        <span class="slide-num">06 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:10px; justify-content:space-between;">
+            <div class="card ok" style="padding:11px 14px;">
+              <p style="margin:0 0 3px; font-weight:700; color:var(--green);"><span class="step-badge">1</span> <code>HUBS → MIMS Ranger Wayren Hub</code> ("เปิดประตูรับกล่อง")</p>
+              <p style="margin:0; font-size:13.8px;">เปิด <code>Allow USB connection: ON</code> จับคู่ Serial <code>F82BE6600115</code> เห็นครบ 5 พอร์ต | คู่มือยืนยัน <code>IP stack</code> <strong>ไม่กระทบพอร์ต <code>Ax/Dx</code></strong> (วิทยุอนาล็อกแยกอิสระ)</p>
+            </div>
+            <div class="card warn" style="padding:11px 14px;">
+              <p style="margin:0 0 3px; font-weight:700; color:var(--amber);"><span class="step-badge">2</span> <code>NETWORKS → W-FDC Modem</code> ("รีโมทสั่งวิทยุ ICOM")</p>
+              <p style="margin:0; font-size:13.8px;">คุมพอร์ต <code>A1/A2</code> ด้วย Driver <code>ee.wayren.voxwave</code>: สั่งคีย์ PTT (<code>Pre Delay 500ms / Post 400ms</code>), กันส่งชน <code>CSMA</code>, ปรับเกนเสียง — <strong>⚠️ ปัจจุบันปิดอยู่ (<code>__enabled=false</code>, <code>device=None</code>)</strong></p>
+            </div>
+            <div class="card" style="padding:11px 14px;">
+              <p style="margin:0 0 3px; font-weight:700; color:var(--cyan);"><span class="step-badge">3</span> <code>SYNC (TAC) → Router + Database</code> ("ตัวซิงค์ &amp; กล่องจดโน้ต")</p>
+              <p style="margin:0; font-size:13.8px;"><code>TAC</code> ซิงค์เข้า <code>Router</code> (<code>inproc</code>) | เก็บข้อความใน <code>Memory</code> (รีสตาร์ตหาย) หรือเปลี่ยนเป็น <code>Sqlite</code> (<code>./data.db</code>)</p>
+            </div>
+            <div class="card highlight" style="padding:11px 14px;">
+              <p style="margin:0 0 3px; font-weight:700; color:#fff;"><span class="step-badge">4</span> <code>APIS → REST / gRPC / + Endpoint</code> ("หน้าต่างส่งข้อมูลออก")</p>
+              <p style="margin:0; font-size:13.8px;">เปิด <code>REST 127.0.0.1:8084</code> + <code>gRPC :8083</code> ให้แอปเราดึงข้อความใน <code>Router</code> ออกทางซิม 4G/5G ได้ (หรือกด <code>+ Endpoint</code> เปิด <code>0.0.0.0:7070</code>)</p>
+            </div>
+          </div>
+
+          <div class="photo-grid-4">
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/03_config_hubs_whmux_device/04_whmux_usb_tty_bluetooth_switches.jpg" alt="HUBS" />
+              <div class="photo-caption">1) HUBS: USB=ON / TTY=OFF / BT=OFF</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/09_config_networks_w_fdc_modem/04_wfdc_device_pre_delay_500_post_delay.jpg" alt="W-FDC Modem" />
+              <div class="photo-caption">2) W-FDC Modem: Device + Pre Delay 500ms</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/02_config_database_storage/03_db_type_dropdown_sqlite_memory.jpg" alt="Database" />
+              <div class="photo-caption">3) Database: เลือกได้ Memory / Sqlite</div>
+            </div>
+            <div class="photo-box contain">
+              <img src="../assets/wayren_ui_walkthrough/06_config_apis_rest/03_rest_address_127_0_0_1_8084.jpg" alt="REST 8084" />
+              <div class="photo-caption">4) APIS: REST บน 127.0.0.1:8084</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">06 · Hardware ↔ Software</div>
+          <h2>🔗 อุปกรณ์คุยกับแอปยังไง? (หลักฐานจาก DEX + Native Lib)</h2>
+        </div>
+        <span class="slide-num">07 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:14px; justify-content:center;">
+            <div class="card ok">
+              <h3 style="color:var(--green);">1. ไม่มีแอป Wayren Companion แยก</h3>
+              <p>ตัวคุมกล่องดำ (<code>Wayren Plugin</code> + native lib <code>libicp_embed_jni.so</code>) <strong>ฝังทำงานอยู่ใน <code>MIMS Ranger</code> เลย</strong></p>
+            </div>
+            <div class="card">
+              <h3>2. เสียบ USB → <code>LocalSocket</code> ส่งเข้า <code>icp_whmux</code></h3>
+              <ul>
+                <li>ฝั่ง Android เปิด USB ผ่าน <code>UsbDeviceConnection</code> + <code>LocalSocket</code></li>
+                <li>โมดูล <code>icp_whmux</code> จับ USB <code>3853:0001</code> แตกเป็น <code>A1/A2</code>, <code>D1/D2</code>, <code>ETH</code></li>
+                <li>อ่านสถานะแบตกล่อง (<code>hub.battery</code>) และอัปเดต FW ได้ผ่าน <code>:17070</code></li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>3. แปลงข้อมูลเป็นเสียงด้วยโมเด็ม <code>VoxWave</code></h3>
+              <p style="margin:0;">ส่งข้อมูลข้ามวิทยุอนาล็อกผ่าน <code>A1/A2</code> ด้วย Driver <code>ee.wayren.voxwave</code> พร้อม CSMA และ trace เสียง (<code>modem_trace.bin</code>)</p>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-rows: 1.05fr 0.95fr; gap:12px; min-height:0;">
+            <div class="photo-box contain">
+              <img src="../assets/hardware/12_phone_allow_wayren_hub.jpg" alt="USB Popup" />
+              <div class="photo-caption">📸 MIMS Ranger ขอสิทธิ์ต่อ Wayren Hub โดยตรง</div>
+            </div>
+            <div class="photo-box">
+              <img src="../assets/wayren_ui_walkthrough/13_config_overview_devices_connected/01_overview_devices_hub_F82BE6600115_all_5_ports.png" alt="5 Ports" />
+              <div class="photo-caption">📸 หน้า Wayren Overview เห็นครบ 5 พอร์ตของ F82BE6600115 (A1/A2/D1/D2/ETH)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">07 · แกะจาก APK + libicp_embed_jni.so จริง</div>
+          <h2>🧠 วงจรภายในแอป &amp; เส้นทาง API จริง (<code>:8083</code> / <code>:8084</code> / <code>:17070</code>)</h2>
+        </div>
+        <span class="slide-num">08 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="svg-wrap" style="flex:0 0 245px;">
+          <svg viewBox="0 0 1180 225" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="a1" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#38bdf8"/></marker>
+              <marker id="a2" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto"><polygon points="0 0, 9 3, 0 6" fill="#34d399"/></marker>
+            </defs>
+
+            <rect x="16" y="18" width="235" height="190" rx="10" fill="#131f2e" stroke="#38bdf8"/>
+            <text x="133" y="44" fill="#38bdf8" font-size="14" font-weight="700" text-anchor="middle">1. icp_sync (TAC)</text>
+            <rect x="30" y="60" width="207" height="60" rx="6" fill="#1d2939" stroke="#fbbf24"/>
+            <text x="133" y="84" fill="#fbbf24" font-size="13.5" font-weight="700" text-anchor="middle">W-FDC Modem (false)</text>
+            <text x="133" y="105" fill="#9ab0c7" font-size="11.5" text-anchor="middle">filter.id: 3883177442805791130</text>
+            <rect x="30" y="132" width="207" height="60" rx="6" fill="#1d2939" stroke="#34d399"/>
+            <text x="133" y="156" fill="#34d399" font-size="13.5" font-weight="700" text-anchor="middle">FO-FDC MC (false)</text>
+            <text x="133" y="177" fill="#9ab0c7" font-size="11.5" text-anchor="middle">UDP 225.10.67.39:14000</text>
+
+            <rect x="290" y="18" width="305" height="190" rx="10" fill="#142334" stroke="#34d399" stroke-width="2"/>
+            <text x="442" y="44" fill="#34d399" font-size="14.5" font-weight="700" text-anchor="middle">2. Wayren Router (icp_router)</text>
+            <text x="442" y="67" fill="#fff" font-size="12" text-anchor="middle">inproc จาก TAC → Memory / Sqlite</text>
+            <rect x="306" y="81" width="273" height="36" rx="6" fill="#0d1824" stroke="#38bdf8"/>
+            <text x="442" y="104" fill="#bce8ff" font-size="12.5" font-weight="700" text-anchor="middle">gRPC :8083 (7 RPCs MessageService)</text>
+            <rect x="306" y="125" width="273" height="48" rx="6" fill="#0d1824" stroke="#34d399"/>
+            <text x="442" y="146" fill="#a7f3d0" font-size="12.5" font-weight="700" text-anchor="middle">REST+WS :8084 (/ping /channel /message)</text>
+            <text x="442" y="164" fill="#9ab0c7" font-size="11" text-anchor="middle">WS: /stream_all_new_messages, /stream_all_channels</text>
+            <text x="442" y="195" fill="#9ab0c7" font-size="11.5" text-anchor="middle">Mgmt :17070 (/config, /status, /router_channels)</text>
+
+            <line x1="251" y1="113" x2="286" y2="113" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#a1)"/>
+
+            <rect x="630" y="18" width="260" height="92" rx="10" fill="#152436" stroke="#38bdf8"/>
+            <text x="760" y="45" fill="#38bdf8" font-size="14" font-weight="700" text-anchor="middle">3. Wayren Plugin Layer</text>
+            <text x="760" y="69" fill="#fbbf24" font-size="12.5" text-anchor="middle">แกะ DomainEnvelope (kotlinx.serialization)</text>
+            <text x="760" y="92" fill="#34d399" font-size="12.5" font-weight="700" text-anchor="middle">→ upsertBlueforce() ลง MIMS</text>
+
+            <rect x="930" y="18" width="234" height="92" rx="10" fill="#182838" stroke="#a78bfa"/>
+            <text x="1047" y="52" fill="#a78bfa" font-size="14.5" font-weight="700" text-anchor="middle">4. MIMS Ranger</text>
+            <text x="1047" y="78" fill="#fff" font-size="12.5" text-anchor="middle">ขึ้นจุดเพื่อนบนแผนที่มือถือ</text>
+
+            <rect x="630" y="130" width="534" height="78" rx="10" fill="#132b24" stroke="#34d399" stroke-width="1.8"/>
+            <text x="897" y="159" fill="#34d399" font-size="14.5" font-weight="700" text-anchor="middle">ระบบของเรา: MIMS-COPv2 v2.0.3 (on SM-G766B)</text>
+            <text x="897" y="184" fill="#fff" font-size="12.8" text-anchor="middle">ดัก UDP / XML / REST+WS :8084 → ยิงออกซิม 4G/5G เข้า COPv2 Server</text>
+
+            <line x1="595" y1="88" x2="626" y2="68" stroke="#38bdf8" stroke-width="2" marker-end="url(#a1)"/>
+            <line x1="890" y1="64" x2="926" y2="64" stroke="#38bdf8" stroke-width="2" marker-end="url(#a1)"/>
+            <line x1="595" y1="152" x2="626" y2="168" stroke="#34d399" stroke-width="2.2" marker-end="url(#a2)"/>
+            <line x1="1047" y1="110" x2="1047" y2="126" stroke="#34d399" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#a2)"/>
+          </svg>
+        </div>
+
+        <div class="cols-equal" style="flex:1; min-height:0;">
+          <div class="photo-box">
+            <img src="../assets/hardware/49_wayren_plugin_overview_networks.jpg" alt="Wayren Network Groups" />
+            <div class="photo-caption">📸 ในเมนู Wayren: เห็นทั้ง FO-FDC MC (UDP) และ W-FDC Modem (วิทยุ)</div>
+          </div>
+          <div class="photo-box">
+            <img src="../assets/hardware/47_mims_plugins_management_wayren_loaded.jpg" alt="Plugins Management" />
+            <div class="photo-caption">📸 หน้า Plugins Management: โหลด Plugin Wayren Network เข้า MIMS แล้ว</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">08 · ช่องทางดึงพิกัดเพื่อน</div>
+          <h2>🎯 ช่องทางดึงข้อมูลออก 5 ท่า (แยกชัด: พิกัดตัวเอง vs พิกัดเพื่อน)</h2>
+        </div>
+        <span class="slide-num">09 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="card" style="padding:10px 14px; flex:1;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:19%;">ท่าที่</th>
+                <th style="width:31%;">ช่องทางที่ดึง</th>
+                <th style="width:24%;">สถานะที่พิสูจน์แล้ว</th>
+                <th style="width:26%;">สิ่งที่ต้องรู้ / ทดสอบต่อ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="pill ok">ท่าที่ 1</span> <strong>MIMS UDP</strong></td>
+                <td>ดัก <code>43210</code> (ASPIS) + <code>43211</code> (CoT)</td>
+                <td><strong>PASS (Own-unit)</strong> ผ่าน Wi-Fi/LAN</td>
+                <td>คู่มือระบุ CoT 43211 ส่งเฉพาะ <strong>Own-unit</strong> (ต้องรอดูเพื่อนตอนมีวิทยุ)</td>
+              </tr>
+              <tr>
+                <td><span class="pill ok">ท่าที่ 2</span> <strong>MIMS XML</strong></td>
+                <td>อ่านไฟล์ <code>lastKnownPositions.xml</code></td>
+                <td><strong>PASS (Own-unit <code>Test01</code>)</strong></td>
+                <td>XML ใช้แท็ก <code>&lt;BlueForce&gt;</code> — รอเทสว่าเพื่อนจากวิทยุลงไฟล์นี้ไหม</td>
+              </tr>
+              <tr style="background: rgba(56, 189, 248, 0.09);">
+                <td><span class="pill cyan">ท่าที่ 3 ⭐</span> <strong>Wayren API</strong></td>
+                <td>ดูด <code>:8084</code> REST/WS + <code>:8083</code> gRPC</td>
+                <td><strong>VERIFIED</strong> (<code>ping 200</code> + <code>:17070 ok</code>)</td>
+                <td><strong>แกนหลักถ้าท่า 1–2 ไม่มีเพื่อน</strong> — รอจับ Payload จริงตอน Router มีข้อความ</td>
+              </tr>
+              <tr>
+                <td><span class="pill">ท่าที่ 4</span> <strong>UDP 14000</strong></td>
+                <td>ดักวง <code>FO-FDC MC</code> (<code>225.10.67.39</code>)</td>
+                <td>ใช้ได้เฉพาะวง IP Network</td>
+                <td>วิทยุ <code>VoxWave</code> วิ่งเสียง USB ไม่ได้ออก UDP 14000</td>
+              </tr>
+              <tr>
+                <td><span class="pill err">ท่าที่ 5</span> <strong>อ่านหน้าจอ</strong></td>
+                <td><code>AccessibilityService</code></td>
+                <td>พักไว้ (Play Protect บล็อก)</td>
+                <td>ไม่ใช้ — เน้นดึงจากประตู API / ไฟล์มาตรฐานโดยตรง</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card highlight" style="flex:0 0 auto; padding:12px 16px;">
+          <p style="margin:0; font-size:15.5px; font-weight:600;">
+            💡 Key Takeaway: แอป <code>v2.0.3</code> เปิดรับทั้ง <span style="color:var(--green);">ท่า 1 + 2</span> พร้อมแล้ว และรู้ path จริงของ <span style="color:var(--cyan);">ท่า 3 (:8084 REST + WebSocket)</span> แล้ว — เหลือแค่ส่งข้อมูลเพื่อนเข้า Router สัก 1 ครั้งเพื่อดูว่าหลุดออกท่าไหน!
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">09 · หลักฐานจริงบนเครื่อง</div>
+          <h2>📸 ผลพิสูจน์ล่าสุดถึงวันนี้ (1 ธ.ค. 2026)</h2>
+        </div>
+        <span class="slide-num">10 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr 1.3fr; gap:14px; flex:1; min-height:0;">
+          <div class="photo-box contain">
+            <img src="../assets/hardware/43_smg766b_ethernet_eth0_static_ip.jpg" alt="Static IP" />
+            <div class="photo-caption"><strong>1) LAN ORICO ปิด Wi-Fi</strong><br/><code>192.168.99.2 → .99.1</code></div>
+          </div>
+          <div class="photo-box contain">
+            <img src="../assets/hardware/54_android_forwarder_v1_udp43211.jpg" alt="Forwarder RX" />
+            <div class="photo-caption"><strong>2) Forwarder ดักพิกัดจริง</strong><br/>ส่ง HTTP เข้า Mac สำเร็จ</div>
+          </div>
+          <div class="photo-box contain">
+            <img src="../assets/wayren_ui_walkthrough/14_diagnostic_8084_and_mims_files/02_mims_copv2_v203_diagnostic_8084_17070.jpg" alt="v2.0.3" />
+            <div class="photo-caption"><strong>3) สดวันนี้ v2.0.3</strong><br/><code>8084 pong</code> + <code>17070 ok</code></div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px; min-height:0;">
+            <div class="photo-box contain" style="flex:0 0 185px;">
+              <img src="../assets/hardware/51_wayren_plugin_license_enabled.jpg" alt="Licensed" />
+              <div class="photo-caption"><strong>4) Wayren SDK: Licensed</strong></div>
+            </div>
+            <div class="card ok" style="flex:1; justify-content:center;">
+              <h3 style="color:var(--green);">✅ สิ่งที่ยืนยันแล้วบนเครื่องจริง</h3>
+              <ul>
+                <li><code>:8084</code> ตอบ <code>200 (pong)</code> + <code>storage_uuid</code> + <code>channel=[]</code></li>
+                <li><code>:8083</code> gRPC เปิดรอรับแล้ว</li>
+                <li><code>:17070</code> เห็น <code>W-FDC=false</code>, <code>FO-FDC=false</code>, <code>HUB=F82BE6600115</code></li>
+                <li><code>v2.0.3</code> ผ่าน <code>10/10</code> unit tests &amp; ลง <code>SM-G766B</code> แล้ว</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 11 ==================== -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">10 · ไม่มีวิทยุ → เทสยังไง + ประเด็นหารือทีม Dev</div>
+          <h2>🧪 แผนจำลองการทดสอบ &amp; Next Steps สำหรับทีม Dev</h2>
+        </div>
+        <span class="slide-num">11 / 11</span>
+      </div>
+      <div class="slide-body">
+        <div class="cols-2">
+          <div style="display:flex; flex-direction:column; gap:11px;">
+            <div class="card ok">
+              <h3 style="color:var(--green);">🥇 ท่าจำลองใกล้เคียงวิทยุที่สุด: เปิด <code>FO-FDC MC</code> 2 เครื่อง</h3>
+              <ul>
+                <li>เปิด <code>FO-FDC MC</code> (เปลี่ยน <code>__enabled = true</code>) บนมือถือ MIMS 2 เครื่องวง Wi-Fi/LAN เดียวกัน</li>
+                <li>ข้อมูลวิ่งผ่าน <code>icp_sync (TAC) → icp_router → Wayren Plugin</code> <strong>Data Pipeline ชุดเดียวกับวิทยุ</strong></li>
+                <li>ใช้เช็กทันทีว่าเพื่อนโผล่ใน <code>lastKnownPositions.xml</code>, <code>43211</code>, หรือ <code>:8084/api/v1/channel</code></li>
+              </ul>
+            </div>
+            <div class="card highlight">
+              <h3>🥈 ท่าสำรอง (มีมือถือเครื่องเดียว): กด Broadcast / <code>POST :8084/api/v1/ext_message</code></h3>
+              <p style="margin:0;">เช็กว่าข้อความใน Router ถูกสร้างเป็น Channel และอ่านกลับผ่าน <code>/api/v1/message</code> หรือ WebSocket ได้รูปแบบไหน</p>
+            </div>
+            <div class="card warn">
+              <h3 style="color:var(--amber);">🚀 3 ประเด็นตัดสินใจร่วมกับทีม Dev วันนี้</h3>
+              <ul>
+                <li><strong>1. ฝั่ง Server COPv2:</strong> กำหนด Endpoint + JSON schema ที่ให้มือถือยิงตรงผ่าน <strong>ซิม 4G/5G</strong></li>
+                <li><strong>2. ฝั่งแกะข้อมูล Wayren:</strong> วางตัวอ่าน WebSocket <code>/stream_all_new_messages</code> + <code>DomainEnvelope</code></li>
+                <li><strong>3. แผนเทสภาคสนาม:</strong> เทส <code>FO-FDC MC</code> 2 เครื่องก่อน → พอได้สาย <code>12-pin + ICOM</code> สลับเปิด <code>W-FDC Modem</code></li>
+              </ul>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:12px; min-height:0;">
+            <div class="photo-box contain" style="flex:1;">
+              <img src="../assets/wayren_ui_walkthrough/08_config_networks_fo_fdc_mc/09_fofdc_transport_bind_14000_dest_225_10_67_39.jpg" alt="FO-FDC MC" />
+              <div class="photo-caption">📸 เมนู FO-FDC MC จริง (225.10.67.39:14000) — เปิด ON เพื่อจำลองรับ-ส่งข้ามเครื่องแทนวิทยุได้ทันที</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="nav-bar">
+    <button onclick="prevSlide()">← ก่อนหน้า</button>
+    <span id="counter">1 / 11</span>
+    <button onclick="nextSlide()">ถัดไป →</button>
+    <button onclick="toggleOverview()">Grid (G)</button>
+    <button onclick="window.print()">Print / PDF</button>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    let current = 0;
+
+    function fitSlide() {
+      if (document.body.classList.contains('overview-mode')) return;
+      const vw = window.innerWidth - 36;
+      const vh = window.innerHeight - 74;
+      const scale = Math.min(vw / 1280, vh / 720, 1.35);
+      slides.forEach(s => { s.style.transform = `scale(${scale})`; });
+    }
+
+    function showSlide(idx) {
+      current = Math.max(0, Math.min(slides.length - 1, idx));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      document.getElementById('counter').textContent = `${current + 1} / ${slides.length}`;
+      fitSlide();
+    }
+
+    function nextSlide() { showSlide(current + 1); }
+    function prevSlide() { showSlide(current - 1); }
+
+    function toggleOverview() {
+      document.body.classList.toggle('overview-mode');
+      fitSlide();
+    }
+
+    slides.forEach((s, idx) => {
+      s.addEventListener('click', () => {
+        if (document.body.classList.contains('overview-mode')) {
+          document.body.classList.remove('overview-mode');
+          showSlide(idx);
+        }
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault(); nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault(); prevSlide();
+      } else if (e.key === 'g' || e.key === 'G') {
+        toggleOverview();
+      } else if (e.key === 'Escape' && document.body.classList.contains('overview-mode')) {
+        toggleOverview();
+      }
+    });
+
+    window.addEventListener('resize', fitSlide);
+    showSlide(0);
+  </script>
+</body>
+</html>

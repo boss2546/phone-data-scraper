@@ -104,7 +104,7 @@ class ForwarderService : Service() {
 
     ForwarderRepository.appendLog(
       "INFO",
-      "เริ่มระบบ v2.0.2 | IP: ${localIps.ifEmpty { listOf("none") }.joinToString(", ")}",
+      "เริ่มระบบ v2.0.3 | IP: ${localIps.ifEmpty { listOf("none") }.joinToString(", ")}",
     )
 
     for (port in UDP_PORTS) {

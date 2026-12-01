@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIMS Ranger Track Data (TRK_DATA)",
+  "description": "Extracted from com.scytalys.mimsranger.mil APK DTO Lmm/b$r; matching Table 4 of MIMS Ranger ICD Rev 7.0",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "action",
+    "missionGuid",
+    "missionType",
+    "missionName",
+    "missionCreatedAt",
+    "missionCountryName",
+    "trackGuid",
+    "trackName",
+    "trackAlias",
+    "trackBattleDimension",
+    "trackAffiliation",
+    "trackUpdatedAt",
+    "trackLatitude",
+    "trackLongitude",
+    "trackAltitude",
+    "trackSpeed",
+    "trackBearing",
+    "trackHeight",
+    "trackType",
+    "trackDescription",
+    "trackSIDC",
+    "trackIU",
+    "trackOriginator",
+    "trackLiveStreamUri",
+    "trackRelatedImageGuids"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "const": "TRK_DATA"
+    },
+    "missionGuid": {
+      "type": "string"
+    },
+    "missionType": {
+      "type": "integer"
+    },
+    "missionName": {
+      "type": "string"
+    },
+    "missionCreatedAt": {
+      "type": "integer"
+    },
+    "missionCountryName": {
+      "type": "string"
+    },
+    "trackGuid": {
+      "type": "string"
+    },
+    "trackName": {
+      "type": "string"
+    },
+    "trackAlias": {
+      "type": "string"
+    },
+    "trackBattleDimension": {
+      "type": "integer"
+    },
+    "trackAffiliation": {
+      "type": "integer"
+    },
+    "trackUpdatedAt": {
+      "type": "integer"
+    },
+    "trackLatitude": {
+      "type": "number"
+    },
+    "trackLongitude": {
+      "type": "number"
+    },
+    "trackAltitude": {
+      "type": "number"
+    },
+    "trackSpeed": {
+      "type": "number"
+    },
+    "trackBearing": {
+      "type": "number"
+    },
+    "trackHeight": {
+      "type": "number"
+    },
+    "trackType": {
+      "type": "integer"
+    },
+    "trackDescription": {
+      "type": "string"
+    },
+    "trackSIDC": {
+      "type": "string"
+    },
+    "trackIU": {
+      "type": "boolean"
+    },
+    "trackOriginator": {
+      "type": "string"
+    },
+    "trackLiveStreamUri": {
+      "type": "string"
+    },
+    "trackRelatedImageGuids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
