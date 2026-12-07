@@ -15,7 +15,7 @@
 ├── .gitignore                      # 🛡️ ละเว้นไฟล์ Caches, Sessions, Virtualenvs
 ├── README.md                       # 📖 คู่มือและสถาปัตยกรรมแม่บท
 │
-└── projects/                       # 📂 ศูนย์รวมโมดูลโปรเจกต์ย่อย (16 Subprojects)
+└── projects/                       # 📂 ศูนย์รวมโมดูลโปรเจกต์ย่อย (17 Subprojects)
     ├── apple_scraper/              # 🍎 Apple Official Store Crawler (188 รุ่น 515 สี + 4K Retina)
     ├── app_store_scraper/          # 📱 App Store & Play Store Scraper (โลโก้ & ภาพหน้าจอ 35 แอปดัง)
     ├── facebook_scraper/           # 📘 Facebook Groups & Post Intelligence
@@ -31,7 +31,8 @@
     ├── vesselfinder_scraper/       # 🚢 VesselFinder Live AIS Radar, XOR Track & Global Ports Decoder
     ├── form_api_interceptor/       # 🎯 Form & API Interceptor (ดัก API & แผนที่ฟอร์มเพื่อสร้างบอทอัตโนมัติ)
     ├── blackbox_to_copv2/          # 📡 Blackbox -> COPv2 Bridge (ดักรับ Wayren HUB / MIMS CoT ส่งเข้า COPv2)
-    └── agent_reach/                # 👁️ Agent Reach Suite (ค้นหาและอ่านข้อมูล 14 แพลตฟอร์มผ่าน CLI เดียว)
+    ├── agent_reach/                # 👁️ Agent Reach Suite (ค้นหาและอ่านข้อมูล 14 แพลตฟอร์มผ่าน CLI เดียว)
+    └── reach_rea_suite/            # 🛰️ Reach + REA Intelligence Suite (แพ็กเกจพกพา + Antigravity Plugin)
 ```
 
 ---
@@ -56,6 +57,7 @@
 | **14** | **Form & API Interceptor** | `projects/form_api_interceptor/` | `form`, `interceptor`, `bot` | 🟢 สมบูรณ์ 100% | ดักจับ Network API (Headers/Payload) & บันทึก DOM Form Elements สร้างบอทอัตโนมัติ (Python/Playwright/AI) |
 | **15** | **Blackbox -> COPv2 Bridge** | `projects/blackbox_to_copv2/` | `blackbox`, `bb`, `wayren`, `copv2` | 🟢 พร้อมใช้งาน | ดักรับข้อมูลจาก Wayren HUB / MIMS Ranger (UDP/TCP/CoT/NMEA/HTTP) แปลงส่งเข้า COPv2 SSE & Ingest |
 | **16** | **Agent Reach Suite** | `projects/agent_reach/` | `reach`, `agent-reach`, `ar` | 🟢 พร้อมใช้งาน | เชื่อมต่อ 14 แพลตฟอร์ม (GitHub, YouTube, Bilibili, V2EX, Web, X, Reddit, Xiaohongshu ฯลฯ) แบบ Read-Only JSON |
+| **17** | **Reach + REA Intelligence Suite** | `projects/reach_rea_suite/` | `suite`, `reach-rea`, `rr` | 🟢 พร้อมใช้งาน | แพ็กรวม Agent Reach + REA เป็น Antigravity Plugin และ `.zip` พร้อมติดตั้งพกพาทุกที่ |
 
 ---
 

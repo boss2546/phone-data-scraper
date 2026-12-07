@@ -5,7 +5,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "rea-agents@6.4.0",
+        "rea-agents@7.0.0",
         "mcp"
       ]
     }

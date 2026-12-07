@@ -1,0 +1,14 @@
+{
+  "name": "reach-rea-suite",
+  "displayName": "Reach + REA Intelligence Suite",
+  "version": "1.0.0",
+  "description": "Unified bundle combining Agent Reach (14-platform read-only web/social/video intelligence) and REA (reverse-engineer-anything for binaries, Electron/JS, Android, HAR, and web apps).",
+  "author": {
+    "name": "boss2546"
+  },
+  "suggestedPrompts": [
+    "ตรวจสอบสถานะ Agent Reach และ REA ทั้งระบบ (doctor)",
+    "ใช้ Agent Reach ค้นหาข้อมูล/อ่านลิงก์จาก GitHub, YouTube, V2EX หรือเว็บ",
+    "ใช้ REA วิเคราะห์ไฟล์ binary, Electron app, APK หรือ HAR แล้วสรุปหลักฐาน"
+  ]
+}
