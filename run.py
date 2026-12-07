@@ -23,6 +23,7 @@ PROJECTS = {
     "13": ("vesselfinder_scraper", "🚢 VesselFinder Scraper (เรดาร์เรือเดินสมุทร AIS สด, เส้นทางเดินเรือ & ท่าเรือทั่วโลก)", "projects/vesselfinder_scraper/run.py"),
     "14": ("form_api_interceptor", "🎯 Form & API Interceptor (ดัก API & แผนที่ฟอร์มเพื่อสร้างบอทอัตโนมัติ)", "projects/form_api_interceptor/run.py"),
     "15": ("blackbox_to_copv2", "📡 Blackbox -> COPv2 Bridge (ดักรับ Wayren HUB / MIMS CoT ส่งเข้า COPv2)", "projects/blackbox_to_copv2/run.py"),
+    "16": ("agent_reach", "👁️ Agent Reach (ดึงข้อมูล/ค้นหา 14 แพลตฟอร์มผ่าน CLI เดียว ไร้ค่า API)", "projects/agent_reach/run.py"),
 }
 
 ALIASES = {
@@ -41,6 +42,7 @@ ALIASES = {
     "vessel": "13", "vesselfinder": "13", "ship": "13", "ais": "13",
     "form": "14", "interceptor": "14", "form-api": "14", "bot": "14",
     "blackbox": "15", "bb": "15", "wayren": "15", "copv2": "15",
+    "reach": "16", "agent-reach": "16", "ar": "16",
 }
 
 def print_banner():
@@ -105,7 +107,7 @@ def interactive_menu():
         print("  [0] ออกจากโปรแกรม")
         print("-" * 72)
 
-        choice = input("👉 เลือกเมนู (0-15 หรือ s): ").strip().lower()
+        choice = input("👉 เลือกเมนู (0-16 หรือ s): ").strip().lower()
 
         if choice == "0":
             print("👋 ออกจากโปรแกรม ขอบคุณครับ!")
@@ -141,6 +143,7 @@ if __name__ == "__main__":
             print("  appstore, playstore -> App Store & Play Store Scraper")
             print("  drone, pydronewire  -> pyDroneWire Controller")
             print("  blackbox, bb, copv2 -> Blackbox -> COPv2 Bridge")
+            print("  reach, agent-reach  -> Agent Reach 14-Platform CLI")
             print("  status, overview    -> ตรวจสอบสถานะข้อมูลทั้งหมด")
         elif arg in ["status", "overview", "info"]:
             print_banner()
@@ -152,6 +155,6 @@ if __name__ == "__main__":
             launch_subproject(arg, extra_args=sys.argv[2:])
         else:
             print(f"❌ ไม่รู้จักคำสั่ง '{arg}'")
-            print("💡 คำสั่งที่รองรับ: fb, radar, compasia, ig, advice, market, users, apple, rea, status (ดูวิธีใช้: python3 run.py -h)")
+            print("💡 คำสั่งที่รองรับ: fb, radar, compasia, ig, advice, market, users, apple, rea, vessel, form, blackbox, reach, status (ดูวิธีใช้: python3 run.py -h)")
     else:
         interactive_menu()
