@@ -36,3 +36,22 @@
   - `projects/blackbox_to_copv2/SESSION_REPORT_2026-11-27.md`
   - `/Users/meuu/Desktop/Blackbox_MIMS_COPv2_Handover_2026-11-27.pdf`
   - `/Users/meuu/Desktop/MIMS-COPv2-Forwarder-v2.0.2-Standard.apk` & `...-FullScreen.apk`
+
+## Blackbox -> COPv2 Bridge (`:8097`) Full ICD 2026-07-08 + WebC4I v2.1.0 + UX/UI Overhaul (Completed 2026-12-04)
+- **สถานะล่าสุด (COMPLETED)**:
+  1. **MIMS ASPIS JSON & Protocol Decoders (`src/parsers/packet_parser.py`)**:
+     - แก้หน่วย `trackAltitude` จาก **ฟุต → เมตร** (`* 0.3048` พร้อมเก็บ `trackAltitudeFt`), เพิ่ม `unitIpList`, `tactMode`, `trackIU`, `assoc_tns`, `trackRelatedImageGuids`, `trackLiveStreamUri`.
+     - อัปเกรด `AREA_RX`, `ROUTE_RX` (`VehicleType`), `FREE_TXT` (`messageMediaPathsFilesNames` + Broadcast GUID `30703FF4-F1F5-4697-B9D6-97807D97DC8E`), `JM` (`id/name/userBft/jo/jt HALO/HAHO/jp`), `TN_ASSOC` (`source/track_name/assoc_tns`).
+     - เพิ่มตัวถอดรหัส **Distributed `.proto` (`proto3`)** (`BaseMessageApiInfo`, `RadioUnitMessageApi` พร้อม `SNR/RSSI/SINR/MPU5/CREO` & Link Quality `GOOD/FAIR/POOR`, `RouteMessageApi`), ตัวจำแนก **Virtual PTT RTP** (`PT=112`, `SSRC=0x6d696d73`, OPUS 8kHz), และรองรับทั้ง Big/Little-Endian ใน `TCP:43594` (`1003`).
+  2. **Entity Aging, Biometrics 20s TTL & Network Diagnostics (`src/services/capture_store.py`, `src/listeners/network_probe.py`, `src/api.py`)**:
+     - Implement Entity Aging ตาม Scytalys ICD Section 4.1 / 5.3 / 3.3.6: BFT IU ที่เงียบเกินกำหนดเปลี่ยนเป็นสถานะ `LOST` (สีเทา + คง `Last Known Position`) และ `EXITED` เมื่อได้รับ `BFT_RX_EXIT`, Track หมดอายุตาม `track_aging_sec`, และ Biometrics หมดอายุตายตัว `20s`.
+     - Bypass proxy อัตโนมัติสำหรับเป้าหมาย LAN/localhost ใน `WayrenRestPoller` และ `Copv2Bridge` (ไม่ติด env `HTTP_PROXY`), เพิ่ม `/api/v1/tracking/snapshot`, `/api/aging/config`, `/api/network/diagnostics` (ตรวจจับ Subnet Overlap อัตโนมัติ), และคง `/api/v1/tracking/events` ตรงสเปก `jdsp-webc4i-v2.1.0`.
+  3. **UX/UI Overhaul (`web/inspector.html`)**: ยกเครื่องหน้าเว็บใหม่หมดด้วย Dark-Ops & Light Theme tokens, KPI Cards, E2EE 2-Device Split View, Accessible Tabs (`role="tablist"`), Responsive `@container` Tables, Native `<dialog>` Modals (`Packet Detail` + `Wayren & Router No-VPN Setup Guide`), Live Biometrics 20s TTL Bar, Radio RLQ Cards, Virtual PTT/Events Feed, File Gallery, และ 17-item ICD Checklist.
+  4. **Verification Snapshot (`2026-12-04`)**:
+     - `unittest`: **15/15 PASS (`2.035s`)**.
+     - `node --check` on inline JS of `web/inspector.html`: **PASS**.
+     - Live daemon running on `0.0.0.0:8097` (`task-4439`): `/`, `/health`, `/api/status`, `/api/aging/config`, `/api/network/diagnostics`, `/api/v1/tracking/snapshot`, และ `/api/v1/tracking/events` SSE (`tracking.position.batch`) **PASS**.
+     - Note: Chrome DevTools UI click-through verification was `BLOCKED` by Chrome's "Allow remote debugging?" timeout prompt.
+- **Pending สำหรับต่อภาคสนาม**:
+  - ต่อจริงผ่าน **Switch → Router 1 → Internet (No VPN) → Router 2 (Port Forward) → `:8097` / `jdsp-webc4i`**, และกด "Allow" บน Chrome ถ้าต้องการให้ AI เปิดดูหน้าเว็บให้อีกครั้ง
+  - รอคำอนุมัติจากบอสก่อนเขียน `learning_proposal.md` ลง `.agents/skills/wayren-mims-ops/SKILL.md`

@@ -1,16 +1,26 @@
 #!/usr/bin/env node
 'use strict';
 
-const dgram = require('node:dgram');
-const os = require('node:os');
+const dgram = require('dgram');
+const os = require('os');
 
 const UDP_PORT = 14000;
-const MULTICAST_GROUP = '225.10.67.39';
+const MULTICAST_GROUPS = [
+  '225.10.67.39',
+  '239.255.225.160',
+  '239.255.225.150',
+  '239.255.255.150',
+  '239.2.3.1',
+];
 const MAGIC = Buffer.from([0x80, 0x00, 0x00, 0x00]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DOMAIN_RE = /\x0a(.)([A-Za-z][A-Za-z0-9]{2,30}Domain)/;
 
 const round = (v, digits = 2) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(digits)) : null);
+const pick = (...vals) => {
+  for (const v of vals) if (v !== undefined && v !== null) return v;
+  return null;
+};
 
 function readVarint(buf, idx) {
   let val = 0n, shift = 0n;
@@ -171,18 +181,18 @@ function decodeDomainPayload(buf, chunksCount = 1) {
     sidc: p['f2.f13.f3'] || p['f2.f27'] || undefined,
     lat: domain === 'BiometricsDataDomain' ? round(p['f2.f20'], 6) : lat,
     lon: domain === 'BiometricsDataDomain' ? round(p['f2.f21'], 6) : lon,
-    altM: domain === 'BiometricsDataDomain' ? round(p['f2.f19']) : round(p['f2.f13.f5.f4.f1'] ?? p['f2.f13.f5.f3.f1']),
+    altM: domain === 'BiometricsDataDomain' ? round(p['f2.f19']) : round(pick(p['f2.f13.f5.f4.f1'], p['f2.f13.f5.f3.f1'])),
     accuracyM: round(p['f2.f13.f5.f6.f2.f1']),
     speed: domain === 'BiometricsDataDomain' ? round(p['f2.f23']) : round(p['f2.f13.f6.f1']),
     bearingDeg: domain === 'BiometricsDataDomain' ? round(p['f2.f24']) : round(p['f2.f13.f9.f1']),
-    updatedAtMs: p['f2.f9.f4'] ?? p['f2.f13.f1.f4'] ?? p['f2.f6'] ?? null,
+    updatedAtMs: pick(p['f2.f9.f4'], p['f2.f13.f1.f4'], p['f2.f6']),
   };
-  if (domain === 'FreeTextDomain') base.messageText = p['f2.f14'] ?? null;
-  if (domain === 'AlertDomain') base.alertSeverity = p['f2.f9'] ?? null;
+  if (domain === 'FreeTextDomain') base.messageText = pick(p['f2.f14']);
+  if (domain === 'AlertDomain') base.alertSeverity = pick(p['f2.f9']);
   if (domain === 'BiometricsDataDomain') {
-    base.unitUuid = p['f2.f8'] ?? base.unitUuid;
-    base.heartRate = p['f2.f10'] ?? null;
-    base.spo2 = p['f2.f33'] ?? null;
+    base.unitUuid = pick(p['f2.f8'], base.unitUuid);
+    base.heartRate = pick(p['f2.f10']);
+    base.spo2 = pick(p['f2.f33']);
   }
   return base;
 }
@@ -202,21 +212,35 @@ function decodeWayrenPacket(rawBuf, assemble = createAssembler()) {
   return direct ? { type: 'Domain', ...direct } : { type: 'Unknown', size: rawBuf.length };
 }
 
-// 5) ตัวรับ UDP:14000 เรียลไทม์ + แสดงผลบน Terminal
+// 5) ตัวรับ UDP:14000 เรียลไทม์ + แสดงทั้ง RAW และ DECODED (JS Object) บน Terminal
+function formatRawPreview(msg, maxBytes = 64) {
+  const slice = msg.subarray(0, maxBytes);
+  const hex = [...slice].map((b) => b.toString(16).padStart(2, '0')).join(' ') + (msg.length > maxBytes ? ' ...' : '');
+  const ascii = [...slice].map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : '.')).join('');
+  return { sizeBytes: msg.length, hexPreview: hex, asciiPreview: ascii };
+}
+
 function startLiveListener() {
   const assemble = createAssembler();
   const joinedIfaces = new Set();
   const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  let seq = 0;
+  let syncCount = 0;
+  let lastHeartbeatAt = 0;
 
   const refreshMulticast = () => {
     for (const addrs of Object.values(os.networkInterfaces())) {
       for (const a of addrs || []) {
-        if (a.family !== 'IPv4' || a.internal || joinedIfaces.has(a.address)) continue;
-        try {
-          sock.addMembership(MULTICAST_GROUP, a.address);
-          joinedIfaces.add(a.address);
-          console.log(`[NET] Joined ${MULTICAST_GROUP}:${UDP_PORT} on ${a.address}`);
-        } catch {}
+        if (a.family !== 'IPv4' || a.internal) continue;
+        for (const group of MULTICAST_GROUPS) {
+          const key = `${group}@${a.address}`;
+          if (joinedIfaces.has(key)) continue;
+          try {
+            sock.addMembership(group, a.address);
+            joinedIfaces.add(key);
+            console.log(`[NET] Joined ${group}:${UDP_PORT} on ${a.address}`);
+          } catch {}
+        }
       }
     }
   };
@@ -224,14 +248,29 @@ function startLiveListener() {
   sock.on('error', (err) => console.error(`[ERR] UDP:${UDP_PORT} -> ${err.message}`));
 
   sock.on('message', (msg, rinfo) => {
+    seq += 1;
     const res = decodeWayrenPacket(msg, assemble);
     const ts = new Date().toLocaleTimeString('th-TH', { hour12: false });
-    if (res.type === 'SyncControl' || res.type === 'FragmentPending') return; // ข้าม beacon เปล่า
-    console.log(`[${ts}] ${rinfo.address}:${rinfo.port} (${msg.length}B)`, JSON.stringify(res));
+
+    if (res.type === 'SyncControl') {
+      syncCount += 1;
+      const now = Date.now();
+      if (syncCount === 1 || now - lastHeartbeatAt >= 5000) {
+        lastHeartbeatAt = now;
+        console.log(`[${ts}] #${seq} ${rinfo.address}:${rinfo.port} (${msg.length}B) | [SYNC BEACON x${syncCount}]`);
+      }
+      return;
+    }
+
+    const raw = formatRawPreview(msg);
+    console.log('='.repeat(72));
+    console.log(`[${ts}] #${seq} FROM ${rinfo.address}:${rinfo.port} (${msg.length} bytes)`);
+    console.log('  1) RAW     :', JSON.stringify(raw));
+    console.log('  2) DECODED :', JSON.stringify(res, null, 2));
   });
 
   sock.bind(UDP_PORT, '0.0.0.0', () => {
-    console.log(`Listening Wayren UDP:${UDP_PORT} (MC ${MULTICAST_GROUP})...`);
+    console.log(`Listening Wayren UDP:${UDP_PORT} on ${os.platform()} (${os.arch()}) ... (Ctrl+C to stop)`);
     refreshMulticast();
     setInterval(refreshMulticast, 3000).unref();
   });

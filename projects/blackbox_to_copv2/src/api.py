@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from config.settings import (
@@ -24,6 +24,7 @@ from config.settings import (
 )
 from src.listeners.network_probe import (
     discover_local_ips,
+    discover_network_diagnostics,
     discover_serial_ports,
     discover_wayren_lan_peers,
     probe_tcp_ports,
@@ -31,7 +32,50 @@ from src.listeners.network_probe import (
 from src.listeners.stream_listeners import StreamListenerManager
 from src.services.capture_store import CaptureStore
 from src.services.copv2_bridge import Copv2Bridge
+from src.services.crypto_service import encrypt_packet_envelope
 from src.services.simulator import build_sample_cot_xml, build_sample_nmea, send_test_udp_packet
+from src.services.udp_relay import LanWifiUdpRelay
+from src.services.wayren_rest_poller import WayrenRestPoller
+
+
+class WayrenRestConfigBody(BaseModel):
+    enabled: Optional[bool] = None
+    host: Optional[str] = None
+    port: Optional[int] = None
+    channels: Optional[List[str]] = None
+    interval_sec: Optional[float] = None
+    reset_cursors: bool = False
+
+
+class RelayConfigBody(BaseModel):
+    enabled: Optional[bool] = None
+    peer_a_ip: Optional[str] = None
+    iface_a_ip: Optional[str] = None
+    peer_b_ip: Optional[str] = None
+    iface_b_ip: Optional[str] = None
+    port: Optional[int] = None
+    mcast_group: Optional[str] = None
+    send_multicast: Optional[bool] = None
+
+
+class CryptoKeyBody(BaseModel):
+    key: str = ""
+
+
+class AgingConfigBody(BaseModel):
+    bft_aging_sec: Optional[int] = None
+    track_aging_sec: Optional[int] = None
+    shape_aging_sec: Optional[int] = None
+    route_aging_sec: Optional[int] = None
+    jm_aging_sec: Optional[int] = None
+
+
+class CryptoTestSendBody(BaseModel):
+    passphrase: str = "1234"
+    callsign: str = "E2EE-LAB-01"
+    lat: float = 13.9131
+    lon: float = 100.4521
+    port: int = 43210
 
 
 class ForwardConfigBody(BaseModel):
@@ -71,11 +115,21 @@ def create_app(
         enabled=COPV2_FORWARD_ENABLED,
     )
     capture_store = store or CaptureStore(bridge=bridge)
+    udp_relay = LanWifiUdpRelay()
+    wayren_poller = WayrenRestPoller(
+        on_message=lambda host, port, raw_bytes: capture_store.record_packet("rest", port, host, port, raw_bytes)
+    )
+
+    def _on_wire_packet(transport: str, listen_port: int, remote_ip: str, remote_port: int, raw_bytes: bytes):
+        if transport.lower() == "udp":
+            udp_relay.maybe_relay(listen_port, remote_ip, raw_bytes)
+        return capture_store.record_packet(transport, listen_port, remote_ip, remote_port, raw_bytes)
+
     listener_mgr = StreamListenerManager(
         udp_ports=UDP_PORTS if udp_ports is None else udp_ports,
         multicast_groups=UDP_MULTICAST_GROUPS if multicast_groups is None else multicast_groups,
         tcp_ports=TCP_PORTS if tcp_ports is None else tcp_ports,
-        on_packet=capture_store.record_packet,
+        on_packet=_on_wire_packet,
     )
 
     @asynccontextmanager
@@ -85,6 +139,8 @@ def create_app(
         try:
             yield
         finally:
+            wayren_poller.close()
+            udp_relay.close()
             if enable_listeners:
                 listener_mgr.stop()
             bridge.close()
@@ -105,6 +161,8 @@ def create_app(
     app.state.store = capture_store
     app.state.bridge = bridge
     app.state.listeners = listener_mgr
+    app.state.udp_relay = udp_relay
+    app.state.wayren_poller = wayren_poller
 
     @app.get("/", include_in_schema=False)
     def inspector_ui():
@@ -124,20 +182,136 @@ def create_app(
 
     @app.get("/api/status")
     def status(limit: int = Query(30, ge=1, le=200)) -> Dict[str, Any]:
+        rs = udp_relay.get_status()
+        ws = wayren_poller.get_status()
+        peer_b = ws["host"] if ws.get("enabled") else rs["peer_b_ip"]
+        net_diag = discover_network_diagnostics()
         return {
-            "local_ips": discover_local_ips(),
+            "local_ips": net_diag["interfaces"],
+            "network_diagnostics": net_diag,
             "serial_ports": discover_serial_ports(),
-            "blackbox_lan_peers": discover_wayren_lan_peers(),
+            "blackbox_lan_peers": net_diag["wayren_peers"],
             "bindings": listener_mgr.active_bindings,
             "stats": capture_store.get_stats(),
+            "crypto_status": capture_store.get_crypto_status(),
+            "aging_config": capture_store.get_aging_config(),
+            "relay_status": rs,
+            "wayren_rest_status": ws,
+            "device_split": capture_store.get_two_device_summary(
+                peer_a_ip=rs["peer_a_ip"],
+                peer_b_ip=peer_b,
+            ),
             "forward_config": bridge.get_config(),
             "wayren_units": capture_store.get_wayren_units(),
             "active_tracks": capture_store.get_active_tracks(),
+            "biometrics_feed": capture_store.get_biometrics_feed(),
+            "radio_status_feed": capture_store.get_radio_status_feed(),
+            "ptt_feed": capture_store.get_ptt_feed(),
+            "tactical_overlays": capture_store.get_tactical_overlays(),
             "pending_transfers": capture_store.get_pending_transfers(),
             "events_feed": capture_store.get_events(limit=50),
             "received_files": capture_store.get_files(limit=30),
+            "function_checklist": capture_store.get_function_checklist(),
             "recent_captures": capture_store.get_recent_captures(limit=limit),
         }
+
+    @app.get("/api/network/diagnostics")
+    def network_diagnostics() -> Dict[str, Any]:
+        return discover_network_diagnostics()
+
+    @app.get("/api/aging/config")
+    def get_aging_config() -> Dict[str, int]:
+        return capture_store.get_aging_config()
+
+    @app.post("/api/aging/config")
+    def update_aging_config(body: AgingConfigBody) -> Dict[str, int]:
+        return capture_store.configure_aging(
+            bft_aging_sec=body.bft_aging_sec,
+            track_aging_sec=body.track_aging_sec,
+            shape_aging_sec=body.shape_aging_sec,
+            route_aging_sec=body.route_aging_sec,
+            jm_aging_sec=body.jm_aging_sec,
+        )
+
+    @app.get("/api/export/raw", include_in_schema=False)
+    def export_raw_jsonl(include_sync: bool = Query(True)):
+        """Download untruncated raw device wire captures (raw_hex + raw_base64 + original) for Dev team."""
+        records = capture_store.read_export_records(include_sync=include_sync)
+        body = "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + ("\n" if records else "")
+        fname = capture_store.get_raw_wire_log_path().name
+        return Response(
+            content=body,
+            media_type="application/x-ndjson; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/api/export/original-json", include_in_schema=False)
+    def export_original_json(include_sync: bool = Query(False)):
+        """Download clean JSON array containing ONLY pure original device/MIMS schema data (no COPv2 transform)."""
+        records = capture_store.read_export_records(include_sync=include_sync)
+        cleaned = [
+            {
+                "seq": r.get("seq"),
+                "received_at": r.get("received_at"),
+                "transport": r.get("transport"),
+                "listen_port": r.get("listen_port"),
+                "remote": r.get("remote"),
+                "size_bytes": r.get("size_bytes"),
+                "format": r.get("format"),
+                "function_keys": r.get("function_keys") or [],
+                "original": r.get("original"),
+            }
+            for r in records
+            if include_sync or r.get("original") is not None
+        ]
+        fname = capture_store.get_raw_wire_log_path().name.replace("raw_wire_", "mims_original_").replace(".jsonl", ".json")
+        return Response(
+            content=json.dumps(cleaned, ensure_ascii=False, indent=2),
+            media_type="application/json; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/wayren_decoder.js", include_in_schema=False)
+    def download_wayren_decoder():
+        """Serve standalone zero-dependency Node.js Wayren UDP:14000 decoder."""
+        decoder_path = WEB_DIR.parent / "wayren_decoder.js"
+        if not decoder_path.exists():
+            return JSONResponse({"error": "wayren_decoder.js not found"}, status_code=404)
+        return FileResponse(decoder_path, media_type="application/javascript; charset=utf-8", filename="wayren_decoder.js")
+
+    @app.get("/api/bundle.tar.gz", include_in_schema=False)
+    def download_agent_bundle():
+        """Serve clean portable blackbox_to_copv2.tar.gz for 1-command deployment to Linux/Ubuntu servers."""
+        import io
+        import tarfile
+
+        project_root = WEB_DIR.parent
+        buf = io.BytesIO()
+        allowed_roots = {"run.py", "requirements.txt", "config", "src", "web", "tests"}
+        skip_parts = {"__pycache__", ".venv", "venv", ".git", ".pytest_cache"}
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for item in sorted(project_root.rglob("*")):
+                rel = item.relative_to(project_root)
+                if not rel.parts or rel.parts[0] not in allowed_roots:
+                    continue
+                if any(part in skip_parts or part.startswith(".") for part in rel.parts):
+                    continue
+                if item.is_file():
+                    tf.add(str(item), arcname=f"blackbox_to_copv2/{rel.as_posix()}")
+        return Response(
+            content=buf.getvalue(),
+            media_type="application/gzip",
+            headers={
+                "Content-Disposition": 'attachment; filename="blackbox_to_copv2.tar.gz"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.get("/api/files/{file_key}", include_in_schema=False)
     def serve_received_file(file_key: str):
@@ -214,6 +388,93 @@ def create_app(
         capture_store.clear()
         return {"status": "cleared"}
 
+    @app.get("/api/crypto/status")
+    def get_crypto_status() -> Dict[str, Any]:
+        return capture_store.get_crypto_status()
+
+    @app.post("/api/crypto/key")
+    def set_crypto_key(body: CryptoKeyBody) -> Dict[str, Any]:
+        """Set operator decryption passphrase and re-evaluate buffered captures immediately."""
+        return {"status": "updated", "crypto_status": capture_store.set_decryption_key(body.key)}
+
+    @app.delete("/api/crypto/key")
+    def delete_crypto_key() -> Dict[str, Any]:
+        """Clear operator passphrase and lock encrypted captures immediately."""
+        return {"status": "cleared", "crypto_status": capture_store.clear_decryption_key()}
+
+    @app.get("/api/relay/status")
+    def get_relay_status() -> Dict[str, Any]:
+        return udp_relay.get_status()
+
+    @app.post("/api/relay/config")
+    def configure_relay(body: RelayConfigBody) -> Dict[str, Any]:
+        """Enable/disable two-way UDP:14000 LAN <-> Wi-Fi peer relay."""
+        return udp_relay.configure(
+            enabled=body.enabled,
+            peer_a_ip=body.peer_a_ip,
+            iface_a_ip=body.iface_a_ip,
+            peer_b_ip=body.peer_b_ip,
+            iface_b_ip=body.iface_b_ip,
+            port=body.port,
+            mcast_group=body.mcast_group,
+            send_multicast=body.send_multicast,
+        )
+
+    @app.get("/api/wayren-rest/status")
+    def get_wayren_rest_status() -> Dict[str, Any]:
+        return wayren_poller.get_status()
+
+    @app.post("/api/wayren-rest/config")
+    def configure_wayren_rest(body: WayrenRestConfigBody) -> Dict[str, Any]:
+        """Enable/disable direct Wayren REST (:7070) polling without any phone app."""
+        return wayren_poller.configure(
+            enabled=body.enabled,
+            host=body.host,
+            port=body.port,
+            channels=body.channels,
+            interval_sec=body.interval_sec,
+            reset_cursors=body.reset_cursors,
+        )
+
+    @app.post("/api/crypto/test-encrypted")
+    def send_encrypted_lab_test(body: CryptoTestSendBody) -> Dict[str, Any]:
+        """Send an AES-256-GCM encrypted MIMS TRK_DATA UDP packet locally for key-gate testing."""
+        passphrase = str(body.passphrase or "").strip() or "1234"
+        inner_json = json.dumps(
+            {
+                "action": "TRK_DATA",
+                "guid": "e2ee-lab-test-unit-01",
+                "callsign": body.callsign,
+                "latitude": body.lat,
+                "longitude": body.lon,
+                "remark": f"Lab E2EE Test (AES-256-GCM, KeyLen={len(passphrase)})",
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        encrypted_bytes = encrypt_packet_envelope(inner_json, passphrase)
+        sent = send_test_udp_packet(encrypted_bytes, host="127.0.0.1", port=body.port)
+        return {
+            "status": "sent",
+            "cipher": "AES-256-GCM (BBEC1)",
+            "bytes_sent": sent,
+            "target": f"127.0.0.1:{body.port}",
+        }
+
+    @app.get("/api/v1/tracking/snapshot")
+    def tracking_snapshot(missionId: Optional[str] = Query(None)) -> Dict[str, Any]:
+        """Instant WebC4I-compatible snapshot of current BLACKBOX active & LOST BFT positions."""
+        positions = capture_store.get_active_tracks()
+        out: Dict[str, Any] = {
+            "type": "tracking.position.snapshot",
+            "positions": positions,
+            "count": len(positions),
+        }
+        if missionId and missionId.strip():
+            out["missionId"] = missionId.strip()
+        elif bridge.mission_id:
+            out["missionId"] = bridge.mission_id
+        return out
+
     @app.get("/api/v1/tracking/events")
     async def sse_tracking_events(missionId: Optional[str] = Query(None)):
         """COPv2-compatible SSE stream consumed directly by jdsp-web `useGlobalTracking.ts`."""
@@ -227,6 +488,8 @@ def create_app(
             }
             if missionId and missionId.strip():
                 payload["missionId"] = missionId.strip()
+            elif bridge.mission_id:
+                payload["missionId"] = bridge.mission_id
             return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
         async def event_generator():

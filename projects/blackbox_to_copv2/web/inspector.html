@@ -1,96 +1,290 @@
 <!doctype html>
-<html lang="th">
+<html lang="th" data-theme="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Blackbox & MIMS Full-Spectrum Telemetry Console</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Blackbox Command Console — Wayren &amp; MIMS Ranger → WebC4I</title>
   <style>
     :root {
-      --bg: #070c16;
-      --bg2: #0b1322;
-      --card: rgba(16, 25, 43, 0.88);
-      --card-solid: #10192b;
-      --border: #1e2d4a;
-      --border-hi: #2b426d;
-      --text: #e6eefc;
-      --muted: #8b9ec0;
+      color-scheme: dark light;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Noto Sans Thai", "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      --bg: #070b14;
+      --bg-elevated: #0d1424;
+      --surface: #111a2e;
+      --surface-2: #17233b;
+      --surface-hover: #1c2b47;
+      --border: #243452;
+      --border-strong: #354c75;
+      --text: #e6eefb;
+      --text-muted: #93a7c8;
+      --text-dim: #6c82a6;
+
       --accent: #38bdf8;
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --err: #fb7185;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --danger: #f43f5e;
+      --danger-soft: rgba(244, 63, 94, 0.15);
       --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.15);
+      --lost: #94a3b8;
+      --lost-soft: rgba(148, 163, 184, 0.16);
+
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+      scrollbar-gutter: stable;
+      scrollbar-color: var(--border-strong) transparent;
     }
-    * { box-sizing: border-box; }
+
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-elevated: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-hover: #eef2f7;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.10);
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.12);
+      --warn: #b45309;
+      --warn-soft: rgba(180, 83, 9, 0.12);
+      --danger: #be123c;
+      --danger-soft: rgba(190, 18, 60, 0.10);
+      --purple: #6d28d9;
+      --purple-soft: rgba(109, 40, 217, 0.10);
+      --lost: #64748b;
+      --lost-soft: rgba(100, 116, 139, 0.14);
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
     body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(900px 420px at 12% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
-        radial-gradient(800px 420px at 90% 0%, rgba(52, 211, 153, 0.08), transparent 55%),
-        var(--bg);
+      font-family: var(--font-sans);
+      background: var(--bg);
       color: var(--text);
-      line-height: 1.48;
-      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100dvh;
     }
-    header {
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre, .mono { font-family: var(--font-mono); }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      vertical-align: -2px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    svg.ico-lg { width: 20px; height: 20px; }
+    svg.ico-sm { width: 13px; height: 13px; }
+    .ic-row { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Top Command Bar */
+    .topbar {
       position: sticky;
       top: 0;
-      z-index: 20;
-      padding: 12px 22px;
-      background: rgba(7, 12, 22, 0.86);
-      backdrop-filter: blur(12px);
+      z-index: 40;
+      background: var(--bg-elevated);
       border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .topbar-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 12px 20px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
       flex-wrap: wrap;
-    }
-    h1 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
-    .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
-    .stats-bar { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
-    .stat-pill {
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11.5px;
-      color: var(--muted);
-      display: inline-flex;
+      gap: 12px;
       align-items: center;
-      gap: 5px;
-    }
-    .stat-pill strong { color: var(--text); font-variant-numeric: tabular-nums; }
-    .stat-pill.active-xfer { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.1); color: var(--warn); }
-    .stat-pill.active-xfer strong { color: var(--warn); }
-    .dot-live {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--ok);
-      box-shadow: 0 0 8px var(--ok); display: inline-block;
-      animation: pulse 1.8s infinite;
-    }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-    main { padding: 18px 22px 32px; max-width: 1480px; margin: 0 auto; display: grid; gap: 14px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
-    }
-    .card.highlight { border-color: rgba(251, 191, 36, 0.45); background: linear-gradient(180deg, rgba(251, 191, 36, 0.06), rgba(16, 25, 43, 0.9)); }
-    .card h2 {
-      margin: 0 0 10px;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--accent);
-      display: flex;
       justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 240px;
+    }
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 1020px) { .grid-2 { grid-template-columns: 1fr; } }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+      box-shadow: 0 0 0 3px var(--ok-soft);
+      display: inline-block;
+    }
+    .live-dot.paused {
+      background: var(--warn);
+      box-shadow: 0 0 0 3px var(--warn-soft);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Buttons & Inputs */
+    button, .btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      white-space: nowrap;
+    }
+    button:hover, .btn:hover { background: var(--surface-hover); border-color: var(--accent); text-decoration: none; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: var(--accent); color: #041322; border-color: var(--accent); }
+    button.primary:hover { filter: brightness(1.08); }
+    button.ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(34, 197, 94, 0.45); }
+    button.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, 0.45); }
+    button.danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(244, 63, 94, 0.45); }
+    button.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+
+    input, select {
+      font: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      min-width: 0;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Alert Banner */
+    .alert-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: var(--warn-soft);
+      font-size: 13px;
+    }
+    .alert-banner[hidden] { display: none; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .kpi-val { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--text-dim); }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-title { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+    /* Badges & Status Pills */
     .pill {
       display: inline-flex;
       align-items: center;
@@ -98,801 +292,1351 @@
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: #0c1424;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
     }
-    .ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
-    .warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
-    .err { color: var(--err); border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.08); }
-    .info { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); }
-    .purple { color: var(--purple); border-color: rgba(167, 139, 250, 0.35); background: rgba(167, 139, 250, 0.08); }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; }
-    .muted { color: var(--muted); }
-    .row-wrap { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(34, 197, 94, 0.35); }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, 0.35); }
+    .pill.danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(244, 63, 94, 0.35); }
+    .pill.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
+    .pill.purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(167, 139, 250, 0.35); }
+    .pill.lost { background: var(--lost-soft); color: var(--lost); border-color: rgba(148, 163, 184, 0.4); }
 
-    /* Progress Transfers */
-    .xfer-list { display: grid; gap: 10px; }
-    .xfer-item {
-      background: rgba(9, 14, 26, 0.85);
-      border: 1px solid rgba(251, 191, 36, 0.3);
-      border-radius: 10px;
-      padding: 10px 12px;
+    /* Split E2EE Device Cards */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 12px;
     }
-    .xfer-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-    .progress-track { height: 8px; border-radius: 999px; background: #17223a; overflow: hidden; }
-    .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #f59e0b, #38bdf8, #34d399);
-      background-size: 200% 100%;
-      animation: shimmer 2s linear infinite;
-      transition: width 0.4s ease;
-    }
-    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-    /* Tables */
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { padding: 8px 8px; border-bottom: 1px solid rgba(30, 45, 74, 0.65); text-align: left; vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
-    tr:hover td { background: rgba(56, 189, 248, 0.03); }
-
-    /* Events & Files */
-    .scroll-box { max-height: 360px; overflow-y: auto; display: grid; gap: 8px; }
-    .event-item {
-      padding: 9px 11px;
-      border-radius: 8px;
+    .split-box {
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      background: #0a1120;
-    }
-    .event-item.alert { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.06); }
-    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .file-card {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #0a1120;
-      overflow: hidden;
+      border-radius: var(--radius-sm);
+      padding: 12px;
       display: flex;
       flex-direction: column;
+      gap: 8px;
     }
-    .file-card img { width: 100%; height: 130px; object-fit: cover; background: #050912; border-bottom: 1px solid var(--border); }
-    .file-meta { padding: 8px 10px; font-size: 11.5px; display: grid; gap: 3px; }
-    pre {
-      margin: 0;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #060b14;
-      border: 1px solid var(--border);
-      max-height: 280px;
-      overflow: auto;
+    .split-box.sender { border-left: 3px solid var(--danger); }
+    .split-box.receiver { border-left: 3px solid var(--ok); }
+    .code-snippet {
+      font-family: var(--font-mono);
       font-size: 11px;
-      color: #a5f3fc;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      max-height: 110px;
+      overflow: auto;
+      word-break: break-all;
+      color: var(--text-muted);
+    }
+
+    /* Collapsible Pipeline Controls */
+    details.panel-drawer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    details.panel-drawer summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      user-select: none;
+    }
+    details.panel-drawer summary::-webkit-details-marker { display: none; }
+    details.panel-drawer[open] summary { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+    .drawer-body {
+      padding: 14px 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 14px;
+    }
+    .ctrl-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ctrl-box h3 { margin: 0; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-flex { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+    .row-flex > * { flex: 1 1 110px; }
+    .row-flex > button, .row-flex > .btn { flex: 0 0 auto; }
+
+    /* Accessible Tabs */
+    .tabs-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    [role="tablist"] {
+      display: flex;
+      gap: 2px;
+      overflow-x: auto;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 0 10px;
+      scrollbar-width: thin;
+    }
+    [role="tab"] {
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    [role="tab"]:hover { color: var(--text); background: var(--surface-2); }
+    [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: var(--surface);
+    }
+    [role="tabpanel"] { padding: 16px; }
+    [role="tabpanel"][hidden] { display: none; }
+
+    /* Responsive @container Tables */
+    .table-wrapper {
+      container-type: inline-size;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+    }
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+    table.data-table thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    table.data-table tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    table.data-table tbody tr:last-child td { border-bottom: none; }
+    table.data-table tbody tr.clickable { cursor: pointer; }
+    table.data-table tbody tr.clickable:hover { background: var(--surface-hover); }
+    table.data-table tbody tr.state-lost td { opacity: 0.82; }
+
+    @container (max-width: 640px) {
+      table.data-table, table.data-table tbody, table.data-table tr, table.data-table td { display: block; width: 100%; }
+      table.data-table thead { display: none; }
+      table.data-table tr { border-bottom: 1px solid var(--border-strong); padding: 8px 10px; }
+      table.data-table tbody td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        border-bottom: 1px dashed var(--border);
+        padding: 6px 2px;
+      }
+      table.data-table tbody td:last-child { border-bottom: none; }
+      table.data-table tbody td::before {
+        content: attr(data-label);
+        font-weight: 700;
+        color: var(--text-muted);
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+    }
+
+    /* Telemetry sub-grids */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .sub-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ttl-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .ttl-fill {
+      height: 100%;
+      background: var(--ok);
+      transition: width 0.4s linear;
+    }
+    .ttl-fill.low { background: var(--danger); }
+
+    .media-thumb {
+      width: 100%;
+      max-height: 190px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .checklist-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 8px;
+    }
+    .chk-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      background: var(--bg-elevated);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chk-item.hit { border-color: rgba(34, 197, 94, 0.45); background: var(--ok-soft); }
+
+    /* Native <dialog> Modals */
+    dialog {
+      margin: auto;
+      padding: 0;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      width: min(920px, calc(100vw - 24px));
+      max-height: calc(100dvh - 32px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    dialog:modal { overscroll-behavior: contain; display: flex; flex-direction: column; }
+    dialog::backdrop {
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .dialog-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-elevated);
+    }
+    .dialog-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    pre.json-view {
+      margin: 0;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.45;
+      overflow: auto;
+      max-height: 360px;
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .btn {
-      background: #17243d;
-      color: var(--text);
-      border: 1px solid var(--border-hi);
-      padding: 4px 10px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 11.5px;
-      font-weight: 600;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .btn:hover { background: #223557; }
-    .btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--accent); }
-    .btn.danger { color: var(--err); border-color: rgba(251, 113, 133, 0.35); }
-    a.map-link { color: var(--accent); text-decoration: none; font-size: 11px; }
-    a.map-link:hover { text-decoration: underline; }
 
-    /* Clickable Blue ID / JSON Trigger & Modal */
-    .json-link {
-      background: none;
-      border: none;
-      padding: 0;
-      margin: 0;
-      color: var(--accent);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 11.5px;
-      cursor: pointer;
-      text-align: left;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      word-break: break-all;
-    }
-    .json-link:hover { color: #7dd3fc; text-decoration: underline; }
-    .json-chip {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      text-decoration: none !important;
-      flex-shrink: 0;
-    }
-    .json-link:hover .json-chip { background: rgba(56, 189, 248, 0.24); border-color: var(--accent); }
-    .modal-backdrop {
+    .muted { color: var(--text-muted); font-size: 12px; }
+    .empty { padding: 24px; text-align: center; color: var(--text-dim); font-size: 13px; }
+    .toast {
       position: fixed;
-      inset: 0;
-      z-index: 90;
-      background: rgba(3, 7, 15, 0.78);
-      backdrop-filter: blur(6px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-box {
-      width: 100%;
-      max-width: 920px;
-      max-height: 88vh;
-      background: #0c1424;
-      border: 1px solid var(--border-hi);
-      border-radius: 14px;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      bottom: 18px;
+      right: 18px;
+      z-index: 60;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow);
+      font-size: 13px;
+      max-width: 380px;
       display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .modal-head {
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      background: rgba(16, 25, 43, 0.95);
+      gap: 8px;
     }
-    .modal-title { font-size: 13.5px; font-weight: 700; color: var(--accent); }
-    .modal-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .modal-body { padding: 12px 16px; overflow: auto; flex: 1; }
-    .modal-body pre { max-height: 62vh; font-size: 12px; line-height: 1.5; }
+    .toast[hidden] { display: none; }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1><span class="dot-live" id="liveDot"></span> Blackbox &amp; MIMS Full-Spectrum Telemetry Console</h1>
-      <div class="sub">ถอดรหัสข้อมูลจริงทุกระบบ: Wayren Protobuf (UDP:14000) · ASPIS Multicast JSON (UDP:43210) · CoT XML (UDP:43211/6969) · File Transfer (TCP:43594)</div>
-    </div>
-    <div class="stats-bar">
-      <span class="stat-pill">หน่วย/หมุด: <strong id="statDomainUnits">0</strong></span>
-      <span class="stat-pill" id="pillXfer">กำลังรับไฟล์: <strong id="statXfer">0</strong></span>
-      <span class="stat-pill">แชท/เหตุการณ์: <strong id="statEvents">0</strong></span>
-      <span class="stat-pill">ไฟล์/รูป: <strong id="statFiles">0</strong></span>
-      <span class="stat-pill">Sync Beacon: <strong id="statSyncBeacons">0</strong></span>
-      <span class="stat-pill">Packets: <strong id="statPackets">0</strong></span>
-      <span class="stat-pill" id="liveClockPill">Live 1.5s</span>
+  <!-- Inline Tactical Vector Sprite (Zero Emojis) -->
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute; width:0; height:0; overflow:hidden;">
+    <defs>
+      <symbol id="i-radar" viewBox="0 0 24 24"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 12m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M12 12l6 -6"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></symbol>
+      <symbol id="i-antenna" viewBox="0 0 24 24"><path d="M12 20V8"/><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M8.5 16a6 6 0 0 1 7 0"/><circle cx="12" cy="6" r="1.5" fill="currentColor"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+      <symbol id="i-route" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+      <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+      <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg class="ico ico-lg"><use href="#i-radar"/></svg>
+        </div>
+        <div>
+          <h1>Blackbox → WebC4I Command Console</h1>
+          <div class="brand-sub">
+            <span class="live-dot" id="liveDot"></span>
+            <span id="liveStateText">Live Polling (1.5s)</span>
+            <span>/</span>
+            <span class="mono" id="clockText">--:--:--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button type="button" id="btnTogglePoll" class="warn">
+          <svg class="ico"><use href="#i-pause"/></svg><span>Pause</span>
+        </button>
+        <button type="button" id="btnRefreshNow">
+          <svg class="ico"><use href="#i-refresh"/></svg><span>Refresh</span>
+        </button>
+        <button type="button" id="btnTestCot" class="ok">
+          <svg class="ico"><use href="#i-send"/></svg><span>Test CoT</span>
+        </button>
+        <button type="button" id="btnOpenPreset">
+          <svg class="ico"><use href="#i-wrench"/></svg><span>Wayren / Router Guide</span>
+        </button>
+        <button type="button" id="btnThemeToggle" class="ghost">
+          <svg class="ico"><use href="#i-sun"/></svg><span>Light</span>
+        </button>
+        <button type="button" id="btnClear" class="danger">
+          <svg class="ico"><use href="#i-trash"/></svg><span>Clear</span>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main>
-    <!-- Active Streaming / File Transfer Progress Banner -->
-    <section class="card highlight" id="transfersSection" style="display: none;">
-      <h2>
-        <span>📡 กำลังรับไฟล์ / ข้อมูลขนาดใหญ่ (Live Multi-Fragment Stream)</span>
-        <span class="mono muted" id="xferSummaryClock"></span>
-      </h2>
-      <div class="xfer-list" id="transfersList"></div>
-    </section>
-
-    <!-- 1. Channels & Hardware -->
-    <section class="card">
-      <h2>
-        <span>1. สถานะสายเชื่อมต่อ &amp; พอร์ตรับฟังทุกช่องทาง</span>
-        <span class="mono muted" id="lastUpdateClock">กำลังเชื่อมต่อ…</span>
-      </h2>
-      <div class="row-wrap" style="margin-bottom: 8px;" id="localIps"></div>
-      <div class="row-wrap" style="margin-bottom: 8px;" id="bindingsBox"></div>
-      <div class="row-wrap">
-        <span class="mono muted" id="serialBox"></span>
-        <span id="blackboxLanBox"></span>
-      </div>
-    </section>
-
-    <!-- 2. Real-time Decoded Units & Tracks -->
-    <section class="card">
-      <h2>
-        <span>2. ข้อมูลตำแหน่ง หน่วยรบ และหมุดยุทธวิธี (Decoded Live Entities — ค่าจริงล้วน)</span>
-        <span class="muted" style="font-size: 11px; font-weight: 400;">แยก Callsign · ผู้ส่ง · Remark · SIDC · พิกัด &amp; CE ชัดเจน</span>
-      </h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Callsign / ผู้ส่ง / Remark / UUID</th>
-              <th>ชนิดข้อมูล &amp; SIDC</th>
-              <th>พิกัด GPS จริง (Lat, Lon)</th>
-              <th>เซ็นเซอร์ (Bearing / Alt / CE / Speed)</th>
-              <th>ต้นทาง &amp; เวลาล่าสุด</th>
-            </tr>
-          </thead>
-          <tbody id="realUnitsBody">
-            <tr><td colspan="5" class="muted">กำลังรอรับข้อมูลตำแหน่งจากอุปกรณ์…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 3. Events (Chat, SOS, Shapes, Routes, Biometrics, Radio) + Media Files & Latest JSON -->
-    <div class="grid-2">
-      <section class="card">
-        <h2>
-          <span>3. ข้อความแชท · SOS · พื้นที่ · เส้นทาง · ชีวมิติ · วิทยุ</span>
-          <span class="muted" style="font-size: 11px; font-weight: 400;">FreeText / Alert / Shape / Route / Biometrics / Radio</span>
-        </h2>
-        <div class="scroll-box" id="eventsFeedBox">
-          <div class="muted">ยังไม่มีข้อความแชท, SOS, พื้นที่, เส้นทาง หรือข้อมูลชีวมิติเข้ามา</div>
+  <main class="container">
+    <div id="overlapBanner" class="alert-banner" hidden>
+      <div class="ic-row">
+        <svg class="ico" style="color:var(--warn)"><use href="#i-alert"/></svg>
+        <div>
+          <strong>ตรวจพบ Subnet Overlap บน Mac:</strong>
+          <span id="overlapText"></span>
         </div>
-      </section>
-
-      <section class="card">
-        <h2>
-          <span>4. ไฟล์/รูปภาพที่รับสำเร็จ &amp; Original Payload ล่าสุด (ข้อมูลดิบเดิม)</span>
-          <button class="btn" onclick="copyPreText('realJsonPreview', this)">📋 คัดลอก Original JSON</button>
-        </h2>
-        <div id="filesGalleryWrap"></div>
-        <pre id="realJsonPreview">{ "waiting": "ยังไม่มีแพ็กเก็ตข้อมูลจากอุปกรณ์" }</pre>
-      </section>
+      </div>
+      <button type="button" id="btnBannerPreset" class="warn">ดูวิธีตั้ง Static IP / Router</button>
     </div>
 
-    <!-- 5. Raw Packet Feed with Filters -->
-    <section class="card">
-      <h2>
-        <span>5. Raw Packet Capture Feed (ดูแพ็กเก็ตดิบทุกโปรโตคอล · กดแถวสีฟ้าเพื่อดู JSON เต็ม)</span>
-        <div class="row-wrap">
-          <button class="btn active" data-filter="no_sync" onclick="setFilter('no_sync', this)">ซ่อน Sync Beacon</button>
-          <button class="btn" data-filter="all" onclick="setFilter('all', this)">ทั้งหมด</button>
-          <button class="btn" data-filter="domain" onclick="setFilter('domain', this)">เฉพาะที่ถอดแล้ว</button>
-          <button class="btn" data-filter="fragment" onclick="setFilter('fragment', this)">เฉพาะกำลังรับ (Fragment)</button>
-          <button class="btn danger" onclick="clearAll()">ล้างหน้าจอ</button>
+    <section class="kpi-grid" aria-label="สรุปสถานะระบบ">
+      <article class="kpi">
+        <div class="kpi-label"><span>Total Packets</span><svg class="ico ico-sm"><use href="#i-antenna"/></svg></div>
+        <div class="kpi-val" id="kpiPackets">0</div>
+        <div class="kpi-sub" id="kpiSyncSub">Sync beacons: 0</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label"><span>Active / Lost Units</span><svg class="ico ico-sm"><use href="#i-map-pin"/></svg></div>
+        <div class="kpi-val" id="kpiUnits">0 / 0</div>
+        <div class="kpi-sub" id="kpiTracksSub">Wayren Units: 0 / SSE: 0</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label"><span>Crypto Gate</span><svg class="ico ico-sm"><use href="#i-lock"/></svg></div>
+        <div class="kpi-val" id="kpiCrypto">NO KEY</div>
+        <div class="kpi-sub" id="kpiCryptoSub">Locked: 0 / Unlocked: 0</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label"><span>Bio / Radio / PTT</span><svg class="ico ico-sm"><use href="#i-heart"/></svg></div>
+        <div class="kpi-val" id="kpiTelemetry">0 / 0 / 0</div>
+        <div class="kpi-sub">Biometrics 20s TTL / RLQ Mesh</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label"><span>ICD Coverage</span><svg class="ico ico-sm"><use href="#i-check"/></svg></div>
+        <div class="kpi-val" id="kpiChecklist">0 / 17</div>
+        <div class="kpi-sub" id="kpiFilesSub">Files: 0 / Events: 0</div>
+      </article>
+      <article class="kpi">
+        <div class="kpi-label"><span>COPv2 / Wayren :7070</span><svg class="ico ico-sm"><use href="#i-server"/></svg></div>
+        <div class="kpi-val" id="kpiBridge">LOCAL SSE</div>
+        <div class="kpi-sub" id="kpiPollerSub">:7070 Poller: OFF</div>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="splitHeading">
+      <div class="card-head">
+        <h2 class="card-title" id="splitHeading">
+          <svg class="ico"><use href="#i-split"/></svg>
+          <span>E2EE Wire vs Decrypted Comparison (Sender vs Receiver)</span>
+        </h2>
+        <div class="row-flex" style="flex:0 0 auto; gap:6px;">
+          <a class="btn" href="/api/export/raw" download><svg class="ico"><use href="#i-download"/></svg> Raw JSONL</a>
+          <a class="btn" href="/api/export/original-json" download><svg class="ico"><use href="#i-download"/></svg> Original MIMS JSON</a>
+          <a class="btn" href="/api/v1/tracking/snapshot" target="_blank" rel="noopener"><svg class="ico"><use href="#i-camera"/></svg> WebC4I Snapshot</a>
         </div>
-      </h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>เวลา</th>
-              <th>ช่องทาง</th>
-              <th>ต้นทาง</th>
-              <th>ขนาด</th>
-              <th>รูปแบบ</th>
-              <th>ผลถอดรหัส / Raw Hex</th>
-            </tr>
-          </thead>
-          <tbody id="capturesBody">
-            <tr><td colspan="7" class="muted">กำลังรอรับแพ็กเก็ต…</td></tr>
-          </tbody>
-        </table>
+      </div>
+      <div class="split-grid">
+        <div class="split-box sender">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong class="ic-row"><svg class="ico"><use href="#i-antenna"/></svg> Device 1 / Wire UDP:14000 (<span class="mono" id="splitPeerA">-</span>)</strong>
+            <span class="pill danger" id="splitAStats">0 pkts</span>
+          </div>
+          <div class="muted" id="splitAMeta">ยังไม่มีทราฟฟิก UDP:14000 จากฝั่งส่ง</div>
+          <div class="code-snippet" id="splitAPreview">-</div>
+        </div>
+        <div class="split-box receiver">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong class="ic-row"><svg class="ico"><use href="#i-cpu"/></svg> Device 2 / Decrypted :7070 / ASPIS (<span class="mono" id="splitPeerB">-</span>)</strong>
+            <span class="pill ok" id="splitBStats">0 pkts</span>
+          </div>
+          <div class="muted" id="splitBMeta">ยังไม่พบแพ็กเก็ตถอดรหัสจากฝั่งรับ</div>
+          <div class="code-snippet" id="splitBPreview">-</div>
+        </div>
+      </div>
+    </section>
+
+    <details class="panel-drawer" id="controlsDrawer">
+      <summary>
+        <span class="ic-row"><svg class="ico"><use href="#i-sliders"/></svg> การเชื่อมต่อฮาร์ดแวร์ / Crypto Key Gate / Wayren :7070 Poller / Entity Aging / WebC4I Bridge</span>
+        <span class="muted" id="drawerSummaryHint">คลิกเพื่อเปิด/ซ่อนแผงคอนฟิก</span>
+      </summary>
+      <div class="drawer-body">
+        <div class="ctrl-box">
+          <h3><span class="ic-row"><svg class="ico"><use href="#i-refresh"/></svg> Direct Wayren REST (:7070) &amp; Relay (:14000)</span><span class="pill accent" id="pollerBadge">OFF</span></h3>
+          <div class="row-flex">
+            <label class="field">Receiver Host (:7070)
+              <input id="inWayrenHost" type="text" value="172.20.10.3" />
+            </label>
+            <label class="field">Sender IP (:14000 Relay)
+              <input id="inPeerAIp" type="text" value="192.168.168.10" />
+            </label>
+          </div>
+          <div class="row-flex">
+            <label class="field">Channel IDs (comma)
+              <input id="inWayrenChannels" type="text" value="3883177442805791130,16140341465198178175" />
+            </label>
+          </div>
+          <div class="row-flex">
+            <button type="button" id="btnPollerStart" class="ok"><svg class="ico"><use href="#i-play"/></svg> Start :7070</button>
+            <button type="button" id="btnPollerStop" class="ghost"><svg class="ico"><use href="#i-stop"/></svg> Stop</button>
+            <button type="button" id="btnRelayToggle"><svg class="ico"><use href="#i-route"/></svg> Toggle Relay</button>
+            <button type="button" id="btnProbeHost"><svg class="ico"><use href="#i-search"/></svg> Probe Ports</button>
+          </div>
+          <div class="muted" id="pollerStatusDetail">-</div>
+        </div>
+
+        <div class="ctrl-box">
+          <h3><span class="ic-row"><svg class="ico"><use href="#i-lock"/></svg> AES-256-GCM Lab Crypto Gate</span><span class="pill warn" id="cryptoBadge">NO KEY</span></h3>
+          <div class="row-flex">
+            <label class="field">Passphrase / Shared Key (ถอดเฉพาะ Key ตรงสเปก)
+              <input id="inCryptoKey" type="password" placeholder="กรอก Passphrase (เช่น 1234)" />
+            </label>
+          </div>
+          <div class="row-flex">
+            <button type="button" id="btnSetKey" class="primary"><svg class="ico"><use href="#i-unlock"/></svg> Apply Key</button>
+            <button type="button" id="btnClearKey" class="danger"><svg class="ico"><use href="#i-lock"/></svg> Lock / Clear</button>
+            <button type="button" id="btnSendEncrypted"><svg class="ico"><use href="#i-send"/></svg> Encrypted Test</button>
+          </div>
+          <div class="muted" id="cryptoHelp">แพ็กเก็ตที่ไม่ใช่ Key เดียวกันจะแสดงสถานะ locked โดยไม่มีการปลอมข้อมูล</div>
+        </div>
+
+        <div class="ctrl-box">
+          <h3><span class="ic-row"><svg class="ico"><use href="#i-clock"/></svg> MIMS Entity Aging (ICD 1–300s)</span><span class="pill accent">Bio = 20s Fixed</span></h3>
+          <div class="row-flex">
+            <label class="field">BFT Lost (s)
+              <input id="inBftAging" type="number" min="1" max="86400" value="60" />
+            </label>
+            <label class="field">Track Drop (s)
+              <input id="inTrackAging" type="number" min="1" max="86400" value="60" />
+            </label>
+            <label class="field">Shape/Route/JM (s)
+              <input id="inOverlayAging" type="number" min="1" max="86400" value="120" />
+            </label>
+            <button type="button" id="btnSaveAging" class="primary"><svg class="ico"><use href="#i-save"/></svg> Save</button>
+          </div>
+          <div class="muted">IU (Blueforce) ที่เงียบเกินกำหนดจะเปลี่ยนเป็นสีเทา (LOST + LKP); Track, Shape, Route, JM ลบอัตโนมัติหลังครบเวลา</div>
+        </div>
+
+        <div class="ctrl-box">
+          <h3><span class="ic-row"><svg class="ico"><use href="#i-server"/></svg> WebC4I Ingest &amp; Host Interfaces</span><span class="pill accent" id="copBadge">READY</span></h3>
+          <div class="row-flex">
+            <label class="field">COPv2 Ingest URL
+              <input id="inCopUrl" type="text" placeholder="http://localhost:5085/api/v1/tracking/positions" />
+            </label>
+            <label class="field">Mission ID
+              <input id="inMissionId" type="text" placeholder="mission-live-01" />
+            </label>
+          </div>
+          <div class="row-flex">
+            <label class="field">API Key (x-api-key)
+              <input id="inCopKey" type="password" placeholder="optional" />
+            </label>
+            <button type="button" id="btnSaveCop" class="primary"><svg class="ico"><use href="#i-save"/></svg> Save Bridge</button>
+          </div>
+          <div class="muted" id="netIfaceList">Interfaces: scanning...</div>
+        </div>
+      </div>
+    </details>
+
+    <section class="tabs-shell" aria-label="มุมมองปฏิบัติการหลัก">
+      <div role="tablist" aria-label="หมวดหมู่ข้อมูล MIMS และ Wayren">
+        <button type="button" role="tab" id="tab-tactical" aria-selected="true" aria-controls="panel-tactical">
+          <svg class="ico"><use href="#i-map-pin"/></svg>
+          <span>พิกัด, BFT &amp; Overlays</span>
+          <span class="pill accent" id="cntTactical">0</span>
+        </button>
+        <button type="button" role="tab" id="tab-telemetry" aria-selected="false" aria-controls="panel-telemetry" tabindex="-1">
+          <svg class="ico"><use href="#i-heart"/></svg>
+          <span>ชีวมิติ · วิทยุ RLQ · PTT · เหตุการณ์</span>
+          <span class="pill ok" id="cntTelemetry">0</span>
+        </button>
+        <button type="button" role="tab" id="tab-files" aria-selected="false" aria-controls="panel-files" tabindex="-1">
+          <svg class="ico"><use href="#i-image"/></svg>
+          <span>ไฟล์ &amp; สตรีมโอนถ่าย</span>
+          <span class="pill purple" id="cntFiles">0</span>
+        </button>
+        <button type="button" role="tab" id="tab-wire" aria-selected="false" aria-controls="panel-wire" tabindex="-1">
+          <svg class="ico"><use href="#i-terminal"/></svg>
+          <span>Wire Inspector &amp; ICD</span>
+          <span class="pill accent" id="cntWire">0</span>
+        </button>
+      </div>
+
+      <!-- TAB 1: TACTICAL ENTITIES, TN ASSOC & AGING OVERLAYS -->
+      <div role="tabpanel" id="panel-tactical" aria-labelledby="tab-tactical">
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div>
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Active &amp; LOST Entities (BFT / Track / Wayren Domain / Proto3 / TN_ASSOC)</h2>
+                <div class="muted">แสดงสถานะ <span class="pill ok">ACTIVE</span> และ <span class="pill lost">LOST (LKP)</span> พร้อมเลข Link Track Numbers (<code class="mono">TN_ASSOC</code>) และ Altitude ทั้งเมตร + ฟุต</div>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="tab-tactical" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>สถานะ (Aging)</th>
+                    <th>หน่วย / Callsign</th>
+                    <th>Domain / TN Assoc</th>
+                    <th>พิกัด GPS &amp; แผนที่</th>
+                    <th>Altitude / Speed / Bearing</th>
+                    <th>Origin / IPs / Telemetry</th>
+                    <th>Last Seen</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyTactical">
+                  <tr><td colspan="7" class="empty">ยังไม่มีข้อมูลพิกัดหน่วย — ลองกด Test CoT หรือเปิดรับจากกล่องดำ/Wayren :7070</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="overlaysSection" hidden>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-layers"/></svg><span>Active Shapes / Routes / Jump Master Overlays (Stateful Aging)</span></h3>
+              <span class="muted">ลบอัตโนมัติเมื่อได้รับ AREA_DEL / ROUTE_DEL / JMD หรือครบกำหนดเวลา Aging</span>
+            </div>
+            <div class="cards-grid" id="gridOverlays"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: TELEMETRY & EVENTS -->
+      <div role="tabpanel" id="panel-telemetry" aria-labelledby="tab-telemetry" hidden>
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-heart"/></svg><span>Live Biometrics (ICD 20s Fixed TTL)</span></h3>
+              <span class="muted">ข้อมูลชีพจร/SpO2/อุณหภูมิ จะถูกลบอัตโนมัติหลัง 20 วินาทีตาม Scytalys ICD</span>
+            </div>
+            <div class="cards-grid" id="gridBiometrics">
+              <div class="sub-card empty">ยังไม่มีข้อมูล Biometrics ในช่วง 20 วินาทีล่าสุด</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-radio"/></svg><span>Radio Unit Status &amp; RLQ Neighbors</span></h3>
+              <span class="muted">รองรับทั้ง ASPIS RADIO_DATA และ Distributed RadioUnitMessageApi (SNR / RSSI / SINR / MPU5 / CREO)</span>
+            </div>
+            <div class="cards-grid" id="gridRadios">
+              <div class="sub-card empty">ยังไม่มีข้อมูลสถานะวิทยุ</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-mic"/></svg><span>Virtual PTT Audio (RTP PT=112 SSRC=mims) &amp; MIMS Events Feed</span></h3>
+            </div>
+            <div tabindex="0" role="region" aria-label="รายการเหตุการณ์ MIMS" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>เวลา</th>
+                    <th>ประเภท</th>
+                    <th>ผู้ส่ง / ชื่อเหตุการณ์</th>
+                    <th>รายละเอียดตาม Scytalys Schema</th>
+                    <th>ปลายทาง / Transport</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyEvents">
+                  <tr><td colspan="5" class="empty">ยังไม่มี Events (SOS, Chat, Shape, Route, Jump Master, PTT, Delete)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: FILES & TRANSFERS -->
+      <div role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden>
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div id="pendingBox" hidden>
+            <h3 class="card-title" style="margin-bottom:8px;"><svg class="ico"><use href="#i-clock"/></svg><span>Multi-Chunk Transfers In Progress (UDP:14000)</span></h3>
+            <div class="cards-grid" id="gridPending"></div>
+          </div>
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-image"/></svg><span>Received Files (TCP:43594 / FileDomain — Chat vs Broadcast per ICD REQ_6)</span></h3>
+            </div>
+            <div class="cards-grid" id="gridFiles">
+              <div class="sub-card empty">ยังไม่มีไฟล์หรือรูปภาพที่ประกอบสำเร็จ</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: WIRE INSPECTOR & ICD CHECKLIST -->
+      <div role="tabpanel" id="panel-wire" aria-labelledby="tab-wire" hidden>
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-terminal"/></svg><span>Raw Packet Wire Feed (คลิกแถวเพื่อดู Hex / Original JSON / COPv2 Payload)</span></h3>
+              <div class="row-flex" style="flex:0 0 auto; gap:8px;">
+                <select id="selWireFilter" aria-label="กรองแพ็กเก็ต">
+                  <option value="all">ทั้งหมด (All Packets)</option>
+                  <option value="tracks">เฉพาะที่มี GPS (Tracks)</option>
+                  <option value="events">เฉพาะ Events (SOS / Chat / Shape / Radio / Bio)</option>
+                  <option value="proto3">เฉพาะ Distributed Proto3 / Virtual PTT</option>
+                  <option value="crypto">เฉพาะ Encrypted / Decrypted</option>
+                </select>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-label="ตาราง Wire Packets" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Seq</th>
+                    <th>เวลา</th>
+                    <th>Transport / Port</th>
+                    <th>Remote IP</th>
+                    <th>Format / Crypto</th>
+                    <th>Size</th>
+                    <th>Preview</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyWire">
+                  <tr><td colspan="7" class="empty">ยังไม่มีแพ็กเก็ตในบัฟเฟอร์</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div class="card-head">
+              <h3 class="card-title"><svg class="ico"><use href="#i-check"/></svg><span>Scytalys MIMS &amp; Wayren ICD Checklist</span></h3>
+              <span class="muted">รายการฟังก์ชันทั้งหมด 17 ชนิดตาม ICD ล่าสุด (2026-07-08)</span>
+            </div>
+            <div class="checklist-grid" id="gridChecklist"></div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- JSON Inspector Modal -->
-  <div class="modal-backdrop" id="jsonModal" onclick="if (event.target === this) closeJsonModal()">
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="jsonModalTitle">
-      <div class="modal-head">
-        <div>
-          <div class="modal-title" id="jsonModalTitle">{ } JSON Payload</div>
-          <div class="modal-sub mono" id="jsonModalSub"></div>
-        </div>
-        <div class="row-wrap">
-          <button class="btn active" id="tabDecodedJson" onclick="switchJsonModalTab('decoded')">📦 Original Data (ข้อมูลดิบเดิม)</button>
-          <button class="btn" id="tabFullJson" onclick="switchJsonModalTab('full')">🔢 Protobuf Fields &amp; Raw Hex</button>
-          <button class="btn" id="btnCopyModalJson" onclick="copyModalJson(this)">📋 คัดลอก JSON</button>
-          <button class="btn danger" onclick="closeJsonModal()">✕ ปิด (ESC)</button>
-        </div>
+  <dialog id="packetModal" closedby="any" aria-labelledby="packetModalTitle">
+    <div class="dialog-head">
+      <strong id="packetModalTitle" class="ic-row"><svg class="ico"><use href="#i-terminal"/></svg><span>Packet Detail</span></strong>
+      <button type="button" class="ghost" onclick="document.getElementById('packetModal').close()"><svg class="ico"><use href="#i-x"/></svg> ปิด</button>
+    </div>
+    <div class="dialog-body" id="packetModalBody"></div>
+  </dialog>
+
+  <dialog id="presetModal" closedby="any" aria-labelledby="presetModalTitle">
+    <div class="dialog-head">
+      <strong id="presetModalTitle" class="ic-row"><svg class="ico"><use href="#i-wrench"/></svg><span>คู่มือตั้งค่ากล่องดำ (Wayren) &amp; Router ข้ามวง (No VPN)</span></strong>
+      <button type="button" class="ghost" onclick="document.getElementById('presetModal').close()"><svg class="ico"><use href="#i-x"/></svg> ปิด</button>
+    </div>
+    <div class="dialog-body">
+      <div class="sub-card">
+        <strong>1. ตั้งค่า MacBook ไม่ให้ชนกับ Wi-Fi Hotspot (สำคัญมาก)</strong>
+        <div class="muted">ถ้า Wi-Fi เป็นวง <code class="mono">172.20.10.x</code> (หรือ <code class="mono">192.168.1.x</code>) ให้สาย LAN USB ของ Mac กับ Switch/กล่องดำใช้อีกวงคนละเลข เช่น:</div>
+        <pre class="json-view">- Switch LAN Gateway / Router LAN : 192.168.168.1 / 24
+- กล่องดำ Wayren Static IP        : 192.168.168.10/24
+- Mac USB LAN Static IP           : 192.168.168.11 (Subnet 255.255.255.0, เว้นว่าง Router ถ้าใช้ออกเน็ตผ่าน Wi-Fi)</pre>
       </div>
-      <div class="modal-body">
-        <pre id="jsonModalContent">{}</pre>
+      <div class="sub-card">
+        <strong>2. ตั้ง Static Route ใน Plugin Wayren Network (เมื่อส่งผ่าน Switch → Router ไปอีกฝั่งโดยไม่ใช้ VPN)</strong>
+        <pre class="json-view">Subnet  : 0.0.0.0/0 (หรือใส่ Subnet ปลายทางฝั่งศูนย์บัญชาการ เช่น 203.x.x.x/32)
+Gateway : 192.168.168.1 (IP ขา LAN ของ Router วงเดียวกัน)
+Source  : 192.168.168.10 (Static IP ของกล่องดำ ไม่มี /24)</pre>
+      </div>
+      <div class="sub-card">
+        <strong>3. Router ปลายทาง (ฝั่งรับเข้า WebC4I) ต้อง Port Forward พอร์ตใดบ้าง?</strong>
+        <pre class="json-view">- UDP 14000 : Wayren FO-FDC MC Mesh &amp; File Chunks
+- UDP 43210 : MIMS ASPIS Network JSON (All 15 action schemas)
+- UDP 43211 &amp; 6969 : CoT XML Position/Event
+- TCP 43594 : MIMS File Transfer (1003 | len | 36B GUID | binary)
+- TCP 7070  : Wayren Companion REST API (/api/v1/message — ใช้ดึงข้อความถอดรหัสจากกล่องดำปลายทาง)
+- TCP 8097  : Blackbox Bridge UI + SSE (/api/v1/tracking/events)</pre>
       </div>
     </div>
-  </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
   <script>
-    const API_BASE = location.protocol === 'file:' ? 'http://localhost:8097' : '';
-    let _refreshInFlight = false;
-    let _captureFilter = 'no_sync';
-    let _lastData = null;
+    const STATE = {
+      paused: false,
+      timer: null,
+      lastData: null,
+      activeTab: 'tab-tactical',
+      capturesBySeq: new Map(),
+      toastTimer: null,
+    };
 
-    function escapeHtml(str) {
-      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    const $ = (id) => document.getElementById(id);
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
     }
 
-    function fmtBytes(n) {
-      if (n == null) return '-';
-      if (n < 1024) return `${n} B`;
-      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    function ico(name, extraCls = '') {
+      return `<svg class="ico ${extraCls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
     }
 
-    function setFilter(mode, btn) {
-      _captureFilter = mode;
-      document.querySelectorAll('[data-filter]').forEach(el => el.classList.remove('active'));
-      if (btn) btn.classList.add('active');
-      if (_lastData) renderCaptures(_lastData.recent_captures || []);
+    function showToast(msg, isErr = false) {
+      const el = $('toast');
+      el.innerHTML = `${ico(isErr ? 'alert' : 'check')}<span>${esc(msg)}</span>`;
+      el.style.borderColor = isErr ? 'var(--danger)' : 'var(--accent)';
+      el.hidden = false;
+      clearTimeout(STATE.toastTimer);
+      STATE.toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
     }
 
-    async function refreshStatus() {
-      if (_refreshInFlight) return;
-      _refreshInFlight = true;
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 3500);
-      try {
-        const res = await fetch(`${API_BASE}/api/status?limit=60`, { signal: ctrl.signal, cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        _lastData = data;
-
-        const pending = data.pending_transfers || [];
-        const events = data.events_feed || [];
-        const files = data.received_files || [];
-
-        document.getElementById('statDomainUnits').textContent = data.stats.wayren_units_count ?? (data.wayren_units || []).length;
-        document.getElementById('statXfer').textContent = pending.length;
-        document.getElementById('pillXfer').className = pending.length ? 'stat-pill active-xfer' : 'stat-pill';
-        document.getElementById('statEvents').textContent = events.length;
-        document.getElementById('statFiles').textContent = files.length;
-        document.getElementById('statSyncBeacons').textContent = data.stats.sync_beacon_count ?? 0;
-        document.getElementById('statPackets').textContent = data.stats.total_packets;
-        document.getElementById('liveDot').style.background = 'var(--ok)';
-        document.getElementById('lastUpdateClock').textContent = `อัปเดตล่าสุด: ${new Date().toLocaleTimeString('th-TH', { hour12: false })}`;
-
-        const ips = (data.local_ips || []).map(i => `<span class="pill ok">${escapeHtml(i.interface)}: ${escapeHtml(i.ip)}</span>`).join(' ');
-        document.getElementById('localIps').innerHTML = ips || '<span class="pill warn">ไม่พบ IP LAN/Wi-Fi</span>';
-
-        document.getElementById('bindingsBox').innerHTML = (data.bindings || []).map(b => {
-          const cls = b.status === 'listening' ? 'ok' : 'err';
-          return `<span class="pill ${cls}">${escapeHtml(b.protocol)}:${b.port}</span>`;
-        }).join(' ');
-
-        document.getElementById('serialBox').textContent =
-          (data.serial_ports || []).length ? `USB/Serial: ${data.serial_ports.join(', ')}` : 'USB/Serial: ไม่พบอุปกรณ์เสียบสาย USB ตรงกับ Mac';
-
-        const peers = data.blackbox_lan_peers || [];
-        document.getElementById('blackboxLanBox').innerHTML = peers.length
-          ? peers.map(p => `<span class="pill ok">🟢 กล่องดำ LAN: ${escapeHtml(p.ip)} (${escapeHtml(p.iface)} | MAC ${escapeHtml(p.mac)}${p.hub_serial ? ' | HUB ' + escapeHtml(p.hub_serial) : ''})</span>`).join(' ')
-          : '<span class="pill warn">กล่องดำ LAN: ยังไม่พบ Peer ใน ARP (192.168.99.x)</span>';
-
-        renderTransfers(pending);
-        renderRealUnits(data.wayren_units || [], data.active_tracks || []);
-        renderEventsFeed(events);
-        renderFilesGallery(files);
-        renderLatestRealJson(data.recent_captures || [], data.wayren_units || []);
-        renderCaptures(data.recent_captures || []);
-      } catch (err) {
-        document.getElementById('liveDot').style.background = 'var(--warn)';
-        document.getElementById('lastUpdateClock').textContent = `ขาดการเชื่อมต่อชั่วคราว (${err.message || err}) กำลังเชื่อมใหม่…`;
-      } finally {
-        clearTimeout(timer);
-        _refreshInFlight = false;
-      }
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso);
+      return d.toLocaleTimeString('th-TH', { hour12: false });
     }
 
-    function renderTransfers(pending) {
-      const sec = document.getElementById('transfersSection');
-      const list = document.getElementById('transfersList');
-      if (!pending.length) {
-        sec.style.display = 'none';
-        list.innerHTML = '';
-        return;
-      }
-      sec.style.display = 'block';
-      document.getElementById('xferSummaryClock').textContent = `${pending.length} สตรีมกำลังรอต่อครบ`;
-      list.innerHTML = pending.map(t => {
-        const statusBadge = t.active
-          ? '<span class="pill ok">กำลังรับข้อมูล/ภาพต่อเนื่อง 🟢</span>'
-          : `<span class="pill warn">รอแพ็กเก็ตต่อ (${t.idle_sec}s ที่แล้ว) ⏸️</span>`;
-        const totLabel = t.total_len
-          ? `${fmtBytes(t.bytes_received)} / ${fmtBytes(t.total_len)} (${t.percent}%)`
-          : `${fmtBytes(t.bytes_received)} (ปลายสูงสุด ~${fmtBytes(t.estimated_total_bytes)} · ~${t.percent}% ยังไม่ถึง offset 0)`;
-        return `
-          <div class="xfer-item">
-            <div class="xfer-top">
-              <div class="row-wrap">
-                <strong>🔄 msg=${escapeHtml(t.msg_id)}</strong>
-                ${statusBadge}
-                <span class="pill info">${t.chunks_received} chunks</span>
-                <span class="pill purple">${fmtBytes(t.rate_bps)}/s</span>
-              </div>
-              <div class="mono muted">offset ${t.min_offset.toLocaleString()} .. ${t.max_offset.toLocaleString()}</div>
-            </div>
-            <div class="progress-track"><div class="progress-fill" style="width:${Math.max(4, t.percent)}%;"></div></div>
-            <div class="mono muted" style="margin-top:5px;">รับแล้ว: <strong style="color:var(--text);">${totLabel}</strong></div>
-          </div>
-        `;
-      }).join('');
+    function fmtAge(sec) {
+      if (sec === null || sec === undefined) return '';
+      return sec < 60 ? `${sec}s ago` : `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s ago`;
     }
 
-    function renderRealUnits(wayrenUnits, activeTracks) {
-      _viewState.units = wayrenUnits || [];
-      _viewState.tracks = (activeTracks || []).filter(t => t.format !== 'wayren_domain');
-      const body = document.getElementById('realUnitsBody');
-      const rows = [];
-
-      _viewState.units.forEach((u, uIdx) => {
-        const hasGps = u.latitude != null && u.longitude != null;
-        const gpsTime = u.lastGpsAt ? new Date(u.lastGpsAt).toLocaleTimeString('th-TH', { hour12: false }) : null;
-        const gpsCell = hasGps
-          ? `<span class="pill ok mono">${u.latitude}, ${u.longitude}</span>
-             <a class="map-link" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${u.latitude},${u.longitude}">📍 แผนที่</a>
-             ${gpsTime ? `<div class="mono muted" style="font-size:11px;">GPS ล่าสุด: ${gpsTime}</div>` : ''}`
-          : '<span class="pill warn">ยังไม่มี Lat/Lon ในแพ็กเก็ต</span>';
-
-        const sensors = [];
-        if (u.bearingDeg != null) sensors.push(`<span class="mono" style="color:var(--accent); font-weight:700;">ทิศ ${u.bearingDeg}°</span>`);
-        if (u.altitudeM != null) sensors.push(`<span class="mono">สูง ${u.altitudeM}m</span>`);
-        if (u.accuracyM != null) sensors.push(`<span class="mono">CE ±${u.accuracyM}m</span>`);
-        if (u.speed != null) sensors.push(`<span class="mono">เร็ว ${u.speed}</span>`);
-        const sensorCell = sensors.length ? sensors.join(' · ') : '<span class="muted">—</span>';
-
-        const seenTime = u.lastSeen ? new Date(u.lastSeen).toLocaleTimeString('th-TH', { hour12: false }) : '-';
-        const callsignText = u.callsign
-          ? `<strong>${escapeHtml(u.callsign)}</strong>`
-          : '<span class="muted">— (ไม่มีชื่อในแพ็กเก็ต)</span>';
-        const origHtml = u.originatorCallsign && u.originatorCallsign !== u.callsign
-          ? `<span class="mono muted" style="font-size:11px;"> · จาก: ${escapeHtml(u.originatorCallsign)}</span>`
-          : '';
-        const remarkHtml = u.description
-          ? `<div style="color:var(--ok); font-size:12px; margin-top:2px;">📝 Remark: ${escapeHtml(u.description)}</div>`
-          : '';
-        const sidcHtml = u.sidc
-          ? `<div class="mono purple" style="font-size:11px; margin-top:2px;">${escapeHtml(u.sidc)}</div>`
-          : '';
-
-        rows.push(`
-          <tr>
-            <td>
-              ${callsignText}${origHtml}
-              ${remarkHtml}
-              <div style="margin-top:2px;">
-                <button type="button" class="json-link" title="กดเพื่อดูข้อมูล JSON ของหน่วยนี้" onclick="openUnitJson(${uIdx})">
-                  <span>${escapeHtml(u.unitUuid || u.key || '-')}</span>
-                  <span class="json-chip">{ } JSON</span>
-                </button>
-              </div>
-            </td>
-            <td><span class="pill ok">${escapeHtml(u.domain)}</span>${sidcHtml}</td>
-            <td>${gpsCell}</td>
-            <td>${sensorCell}</td>
-            <td class="mono">${escapeHtml(u.remoteIp)} (${escapeHtml(u.transport)})<div class="muted" style="font-size:11px;">${u.packetCount} pkts · ${seenTime}</div></td>
-          </tr>
-        `);
+    async function apiJson(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
 
-      _viewState.tracks.forEach((t, tIdx) => {
-        const tSensors = [];
-        if (t.headingDeg != null) tSensors.push(`ทิศ ${t.headingDeg}°`);
-        if (t.altitudeM != null) tSensors.push(`สูง ${t.altitudeM}m`);
-        if (t.accuracyM != null) tSensors.push(`CE ±${t.accuracyM}m`);
-        if (t.speedKph != null) tSensors.push(`เร็ว ${t.speedKph}`);
-        rows.push(`
-          <tr>
-            <td>
-              <strong>${escapeHtml(t.displayName || t.callsign || '-')}</strong>
-              ${t.remarks ? `<div class="muted" style="font-size:11px;">${escapeHtml(t.remarks)}</div>` : ''}
-              <div style="margin-top:2px;">
-                <button type="button" class="json-link" title="กดเพื่อดูข้อมูล JSON" onclick="openTrackJson(${tIdx})">
-                  <span>${escapeHtml(t.serialNumber)}</span>
-                  <span class="json-chip">{ } JSON</span>
-                </button>
-              </div>
-            </td>
-            <td><span class="pill info">${escapeHtml(t.rawType || t.format)}</span></td>
-            <td>
-              <span class="pill ok mono">${t.latitude}, ${t.longitude}</span>
-              <a class="map-link" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${t.latitude},${t.longitude}">📍 แผนที่</a>
-            </td>
-            <td class="mono">${tSensors.join(' · ') || '—'}</td>
-            <td class="mono">${escapeHtml(t.remote || '-')}</td>
-          </tr>
-        `);
+    /* Accessible Tab Controller */
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    function activateTab(tabEl) {
+      STATE.activeTab = tabEl.id;
+      tabs.forEach((t) => {
+        const selected = t === tabEl;
+        t.setAttribute('aria-selected', selected ? 'true' : 'false');
+        t.tabIndex = selected ? 0 : -1;
+        const panel = $(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !selected;
       });
-
-      if (!rows.length) {
-        body.innerHTML = '<tr><td colspan="5" class="muted">ยังไม่มีแพ็กเก็ตข้อมูลตำแหน่งจากอุปกรณ์เข้ามา</td></tr>';
-        return;
-      }
-      body.innerHTML = rows.join('');
     }
-
-    function renderEventsFeed(events) {
-      _viewState.events = events || [];
-      const box = document.getElementById('eventsFeedBox');
-      if (!_viewState.events.length) {
-        box.innerHTML = '<div class="muted">ยังไม่มีข้อความแชท, SOS, พื้นที่, เส้นทาง, ชีวมิติ หรือสถานะวิทยุเข้ามา</div>';
-        return;
-      }
-      box.innerHTML = _viewState.events.map((ev, evIdx) => {
-        const tm = ev.received_at ? new Date(ev.received_at).toLocaleTimeString('th-TH', { hour12: false }) : '-';
-        const isAlert = ev.kind === 'Alert/SOS';
-        const badgeCls = isAlert ? 'err' : (ev.kind === 'FreeText/Chat' ? 'ok' : (ev.kind === 'Biometrics' ? 'purple' : 'info'));
-        const details = [];
-        if (ev.originator) details.push(`ผู้ส่ง: <strong>${escapeHtml(ev.originator)}</strong>`);
-        if (ev.chat_name) details.push(`ห้อง: <strong>${escapeHtml(ev.chat_name)}</strong>`);
-        if (ev.name) details.push(`ชื่อ: <strong>${escapeHtml(ev.name)}</strong>`);
-        if (ev.text) details.push(`ข้อความ: "<strong>${escapeHtml(ev.text)}</strong>"`);
-        if (ev.description) details.push(`รายละเอียด: ${escapeHtml(ev.description)}`);
-        if (ev.severity != null) details.push(`ระดับ: <span class="err">${escapeHtml(ev.severity)}</span>`);
-        if (ev.heart_rate != null) details.push(`HR: ${ev.heart_rate} bpm`);
-        if (ev.spo2 != null) details.push(`SpO2: ${ev.spo2}%`);
-        if (ev.own_ip) details.push(`Radio IP: ${escapeHtml(ev.own_ip)}`);
-        if (ev.lat != null && ev.lon != null) details.push(`พิกัด: ${ev.lat}, ${ev.lon}`);
-        if ((ev.media_names || []).length) details.push(`ไฟล์แนบ: ${escapeHtml(ev.media_names.join(', '))}`);
-        return `
-          <div class="event-item ${isAlert ? 'alert' : ''}">
-            <div class="row-wrap" style="justify-content: space-between; margin-bottom: 4px;">
-              <span class="pill ${badgeCls}">${escapeHtml(ev.kind)} (${escapeHtml(ev.action)})</span>
-              <span class="row-wrap">
-                <span class="mono muted">${tm} · ${escapeHtml(ev.transport || '')}</span>
-                <button type="button" class="json-chip" style="cursor:pointer;" onclick="openEventJson(${evIdx})">{ } JSON</button>
-              </span>
-            </div>
-            <div>${details.join(' · ') || escapeHtml(ev.guid || '')}</div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderFilesGallery(files) {
-      const wrap = document.getElementById('filesGalleryWrap');
-      if (!files.length) {
-        wrap.innerHTML = '';
-        return;
-      }
-      wrap.innerHTML = `<div class="gallery-grid">${files.map(f => {
-        const isImg = (f.mime_type || '').startsWith('image/');
-        const mediaHtml = isImg
-          ? `<a href="${API_BASE}${escapeHtml(f.url)}" target="_blank"><img src="${API_BASE}${escapeHtml(f.url)}" alt="${escapeHtml(f.filename)}" /></a>`
-          : `<div style="padding:18px 12px; text-align:center; background:#050912; border-bottom:1px solid var(--border); font-size:24px;">📄</div>`;
-        return `
-          <div class="file-card">
-            ${mediaHtml}
-            <div class="file-meta">
-              <strong style="word-break:break-all;">${escapeHtml(f.filename)}</strong>
-              <span class="mono muted">${fmtBytes(f.size_bytes)} · ${escapeHtml(f.source)}</span>
-              <a class="btn" href="${API_BASE}${escapeHtml(f.url)}" download="${escapeHtml(f.filename)}">⬇ ดาวน์โหลด</a>
-            </div>
-          </div>
-        `;
-      }).join('')}</div>`;
-    }
-
-    function renderLatestRealJson(captures, wayrenUnits) {
-      const pre = document.getElementById('realJsonPreview');
-      const latest = captures.find(c => c.format !== 'wayren_sync_ctrl');
-      if (!latest) {
-        const u0 = wayrenUnits[0];
-        pre.textContent = u0
-          ? JSON.stringify(u0.lastOriginal || u0, null, 2)
-          : '{ "waiting": "ยังไม่มีข้อมูลจริงจากอุปกรณ์" }';
-        return;
-      }
-      if (latest.original !== undefined && latest.original !== null) {
-        pre.textContent = JSON.stringify(latest.original, null, 2);
-        return;
-      }
-      pre.textContent = JSON.stringify({
-        received_at: latest.received_at,
-        source: latest.remote,
-        format: latest.format,
-        size_bytes: latest.size_bytes,
-        preview: latest.text_preview,
-        wayren: latest.wayren || undefined,
-        file_transfer: latest.file_transfer || undefined,
-      }, null, 2);
-    }
-
-    function renderCaptures(captures) {
-      _viewState.captures = captures || [];
-      const body = document.getElementById('capturesBody');
-      let filtered = _viewState.captures;
-      if (_captureFilter === 'no_sync') filtered = filtered.filter(c => c.format !== 'wayren_sync_ctrl');
-      else if (_captureFilter === 'domain') filtered = filtered.filter(c => ['wayren_domain', 'cot_xml', 'json', 'nmea', 'mims_file'].includes(c.format));
-      else if (_captureFilter === 'fragment') filtered = filtered.filter(c => c.format === 'wayren_fragment');
-
-      if (!filtered.length) {
-        body.innerHTML = _viewState.captures.length
-          ? '<tr><td colspan="7" class="muted">ไม่มีรายการในตัวกรองนี้ (ลองสลับแท็บด้านบน)</td></tr>'
-          : '<tr><td colspan="7" class="muted">กำลังรอรับแพ็กเก็ต…</td></tr>';
-        return;
-      }
-      body.innerHTML = filtered.map(c => {
-        const cls = (c.parsed_tracks_count > 0 || ['wayren_domain', 'mims_file', 'cot_xml', 'json'].includes(c.format))
-          ? 'ok'
-          : (['wayren_sync_ctrl', 'wayren_fragment'].includes(c.format) ? 'warn' : 'err');
-        const seenLocal = c.received_at ? new Date(c.received_at).toLocaleTimeString('th-TH', { hour12: false }) : '-';
-        return `
-          <tr>
-            <td class="mono">${c.seq}</td>
-            <td class="mono">${seenLocal}</td>
-            <td class="mono">${escapeHtml(c.transport)}:${c.listen_port}</td>
-            <td class="mono">${escapeHtml(c.remote)}</td>
-            <td class="mono">${c.size_bytes} B</td>
-            <td><span class="pill ${cls}">${escapeHtml(c.format)}</span></td>
-            <td class="mono">
-              <button type="button" class="json-link" title="กดเพื่อดูผลถอดรหัสแบบ JSON เต็ม" onclick="openCaptureJson(${c.seq})">
-                <span>${escapeHtml(c.text_preview || '(binary)')}</span>
-                <span class="json-chip">{ } ดู JSON</span>
-              </button>
-              <div class="muted" style="font-size: 10.5px; word-break: break-all; margin-top: 2px;">HEX: ${escapeHtml(c.hex_preview)}</div>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const _viewState = { units: [], tracks: [], events: [], captures: [] };
-    let _modalSnapshot = { decoded: {}, full: {}, tab: 'decoded' };
-
-    function _renderModalBody() {
-      const data = _modalSnapshot.tab === 'full' ? _modalSnapshot.full : _modalSnapshot.decoded;
-      document.getElementById('jsonModalContent').textContent = JSON.stringify(data, null, 2);
-      document.getElementById('tabDecodedJson').classList.toggle('active', _modalSnapshot.tab === 'decoded');
-      document.getElementById('tabFullJson').classList.toggle('active', _modalSnapshot.tab === 'full');
-    }
-
-    function openJsonModal(title, subtitle, decodedObj, fullObj) {
-      _modalSnapshot = { decoded: decodedObj, full: fullObj, tab: 'decoded' };
-      document.getElementById('jsonModalTitle').textContent = title;
-      document.getElementById('jsonModalSub').textContent = subtitle || '';
-      _renderModalBody();
-      document.getElementById('jsonModal').classList.add('open');
-    }
-
-    function closeJsonModal() {
-      document.getElementById('jsonModal').classList.remove('open');
-    }
-
-    function switchJsonModalTab(tab) {
-      _modalSnapshot.tab = tab;
-      _renderModalBody();
-    }
-
-    async function _copyTextWithFeedback(text, btn) {
-      const orig = btn.textContent;
-      try {
-        await navigator.clipboard.writeText(text);
-        btn.textContent = '✓ คัดลอกแล้ว';
-      } catch (_) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        btn.textContent = '✓ คัดลอกแล้ว';
-      }
-      setTimeout(() => { btn.textContent = orig; }, 1400);
-    }
-
-    function copyModalJson(btn) {
-      const txt = document.getElementById('jsonModalContent').textContent;
-      _copyTextWithFeedback(txt, btn);
-    }
-
-    function copyPreText(preId, btn) {
-      const txt = document.getElementById(preId).textContent;
-      _copyTextWithFeedback(txt, btn);
-    }
-
-    function openUnitJson(idx) {
-      const u = _viewState.units[idx];
-      if (!u) return;
-      const w = u.lastWayren || {};
-      const originalData = u.lastOriginal || {
-        domain: u.domain,
-        unitUuid: u.unitUuid,
-        callsign: u.callsign ?? null,
-        originatorCallsign: u.originatorCallsign ?? null,
-        unitDescription: u.description ?? null,
-        trackSidc: u.sidc ?? null,
-        latitude: u.latitude ?? null,
-        longitude: u.longitude ?? null,
-        altitude: u.altitudeM ?? null,
-        circularError: u.accuracyM ?? null,
-        speed: u.speed ?? null,
-        bearing: u.bearingDeg ?? null,
-      };
-      const rawWire = {
-        seq: u.lastSeq ?? null,
-        source: `${u.remoteIp} (${u.transport})`,
-        size_bytes: u.lastSizeBytes ?? null,
-        last_seen: u.lastSeen,
-        protobuf_paths: w.paths || null,
-        labels: w.labels || null,
-        doubles: w.doubles || null,
-        hex_preview: u.lastHexPreview || null,
-      };
-      openJsonModal(
-        `{ } ${u.callsign || u.unitUuid || u.domain} — Original MIMS Data`,
-        `${u.domain} · ${u.unitUuid || ''} · seq #${u.lastSeq ?? '-'}`,
-        originalData,
-        rawWire
-      );
-    }
-
-    function openTrackJson(idx) {
-      const t = _viewState.tracks[idx];
-      if (!t) return;
-      openJsonModal(
-        `{ } ${t.callsign || t.serialNumber} — Original Data`,
-        `${t.rawType || t.format} · ${t.remote || ''}`,
-        t.lastOriginal || t,
-        { seq: t.lastSeq, size_bytes: t.lastSizeBytes, preview: t.lastPreview, raw_event: t.lastMimsEvent || null }
-      );
-    }
-
-    function openEventJson(idx) {
-      const ev = _viewState.events[idx];
-      if (!ev) return;
-      const cap = ev.seq ? _viewState.captures.find(c => c.seq === ev.seq) : null;
-      const orig = ev.original || (cap && cap.original) || ev;
-      openJsonModal(
-        `{ } ${ev.kind} (${ev.action}) — Original Data`,
-        `${ev.transport || ''} · ${ev.received_at || ''}`,
-        orig,
-        cap ? { seq: cap.seq, size_bytes: cap.size_bytes, wayren_paths: cap.wayren && cap.wayren.paths, hex_preview: cap.hex_preview } : orig
-      );
-    }
-
-    function openCaptureJson(seq) {
-      const c = _viewState.captures.find(x => x.seq === seq);
-      if (!c) return;
-      const w = c.wayren || null;
-      const orig = (c.original !== undefined && c.original !== null)
-        ? c.original
-        : {
-            format: c.format,
-            size_bytes: c.size_bytes,
-            text_preview: c.text_preview,
-            wayren: w || undefined,
-            file_transfer: c.file_transfer || undefined,
-          };
-      const rawWire = {
-        seq: c.seq,
-        received_at: c.received_at,
-        transport: `${c.transport}:${c.listen_port}`,
-        remote: c.remote,
-        size_bytes: c.size_bytes,
-        format: c.format,
-        parse_error: c.parse_error || null,
-        protobuf_paths: w ? w.paths : undefined,
-        labels: w ? w.labels : undefined,
-        doubles: w ? w.doubles : undefined,
-        hex_preview: c.hex_preview,
-      };
-      openJsonModal(
-        `{ } Packet #${c.seq} (${c.format}) — Original Data`,
-        `${c.transport}:${c.listen_port} · ${c.remote} · ${c.size_bytes} B`,
-        orig,
-        rawWire
-      );
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeJsonModal();
+    tabs.forEach((t, idx) => {
+      t.addEventListener('click', () => activateTab(t));
+      t.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); const n = tabs[(idx + 1) % tabs.length]; activateTab(n); n.focus(); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); const p = tabs[(idx - 1 + tabs.length) % tabs.length]; activateTab(p); p.focus(); }
+        if (e.key === 'Home') { e.preventDefault(); activateTab(tabs[0]); tabs[0].focus(); }
+        if (e.key === 'End') { e.preventDefault(); const l = tabs[tabs.length - 1]; activateTab(l); l.focus(); }
+      });
     });
 
-    async function clearAll() {
-      await fetch(`${API_BASE}/api/captures/clear`, { method: 'POST' });
-      await refreshStatus();
+    /* Theme switcher */
+    const savedTheme = localStorage.getItem('bb_theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      document.documentElement.dataset.theme = savedTheme;
+    }
+    function syncThemeBtn() {
+      const isLight = document.documentElement.dataset.theme === 'light';
+      $('btnThemeToggle').innerHTML = isLight ? `${ico('moon')}<span>Dark</span>` : `${ico('sun')}<span>Light</span>`;
+    }
+    syncThemeBtn();
+    $('btnThemeToggle').addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('bb_theme', next);
+      syncThemeBtn();
+    });
+
+    /* Modal Openers */
+    $('btnOpenPreset').addEventListener('click', () => $('presetModal').showModal());
+    $('btnBannerPreset').addEventListener('click', () => $('presetModal').showModal());
+
+    function openPacketModal(seq) {
+      const c = STATE.capturesBySeq.get(Number(seq));
+      if (!c) return;
+      $('packetModalTitle').innerHTML = `${ico('terminal')}<span>Packet #${esc(c.seq)} — ${esc(c.transport)}:${esc(c.listen_port)} (${esc(c.format)})</span>`;
+      const blocks = [
+        `<div class="row-flex">
+          <span class="pill accent">Remote: ${esc(c.remote)}</span>
+          <span class="pill ok">Size: ${esc(c.size_bytes)} bytes</span>
+          <span class="pill ${c.crypto_status === 'encrypted_locked' ? 'danger' : 'ok'}">${esc(c.crypto_status)}</span>
+          <span class="muted">${esc(c.received_at)}</span>
+        </div>`,
+        `<div><strong>Text Preview</strong><pre class="json-view">${esc(c.text_preview || '-')}</pre></div>`,
+        c.original ? `<div><strong>Original Device / MIMS Schema</strong><pre class="json-view">${esc(JSON.stringify(c.original, null, 2))}</pre></div>` : '',
+        c.mims_event ? `<div><strong>Normalized Event</strong><pre class="json-view">${esc(JSON.stringify(c.mims_event, null, 2))}</pre></div>` : '',
+        c.copv2_positions?.length ? `<div><strong>WebC4I SSE Position(s)</strong><pre class="json-view">${esc(JSON.stringify(c.copv2_positions, null, 2))}</pre></div>` : '',
+        `<div><strong>Hex Preview (first 2KB)</strong><pre class="json-view">${esc(c.hex_preview || '-')}</pre></div>`,
+      ].filter(Boolean).join('');
+      $('packetModalBody').innerHTML = blocks;
+      $('packetModal').showModal();
     }
 
-    refreshStatus();
-    setInterval(refreshStatus, 1500);
+    function renderOverlapAndNetwork(diag) {
+      const banner = $('overlapBanner');
+      const overlaps = diag?.subnet_overlaps || [];
+      if (overlaps.length > 0) {
+        $('overlapText').textContent = overlaps.map((o) => o.warning).join(' | ');
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+      const ifaces = (diag?.interfaces || []).map((i) => `${i.interface}: ${i.ip}${i.subnet ? ` (${i.subnet})` : ''}`).join(' / ');
+      const peers = (diag?.wayren_peers || []).map((p) => `${p.ip} [${p.iface}${p.is_wayren_hub ? ' WAYREN' : ''}]`).join(', ');
+      $('netIfaceList').textContent = `NICs: ${ifaces || '-'}${peers ? ` | ARP Peers: ${peers}` : ''}`;
+    }
+
+    function renderSplit(split) {
+      const s = split?.sender || {};
+      const r = split?.receiver || {};
+      $('splitPeerA').textContent = s.ip || '-';
+      $('splitPeerB').textContent = r.ip || '-';
+      $('splitAStats').textContent = `${s.total_pkts || 0} pkts (Locked: ${s.locked_pkts || 0})`;
+      $('splitBStats').textContent = `REST/HTTP: ${r.decrypted_http_pkts || 0} / ASPIS/CoT: ${r.cot_aspis_pkts || 0}`;
+      $('splitAMeta').textContent = s.latest ? `Seq #${s.latest.seq} / ${fmtTime(s.latest.received_at)} / ${s.latest.format}` : 'ยังไม่มีทราฟฟิก UDP:14000 จากฝั่งส่ง';
+      $('splitAPreview').textContent = s.latest ? (s.latest.text_preview || s.latest.hex_preview || '-') : '-';
+      const dec = r.latest_decrypted;
+      $('splitBMeta').textContent = dec ? `Seq #${dec.seq} / ${fmtTime(dec.received_at)} / ${dec.transport} (${dec.format})` : 'ยังไม่พบแพ็กเก็ตถอดรหัสจากฝั่งรับ';
+      $('splitBPreview').textContent = dec ? (dec.text_preview || JSON.stringify(dec.original || {})) : '-';
+    }
+
+    function renderTactical(tracks, units, overlays) {
+      const rows = [];
+      const seenKeys = new Set();
+      (tracks || []).forEach((t) => {
+        const key = t.guid || t.serialNumber || t.callsign;
+        if (key) seenKeys.add(String(key).toLowerCase());
+        const st = t.entityStatus || 'ACTIVE';
+        const stCls = st === 'LOST' ? 'lost' : (st === 'EXITED' ? 'warn' : 'ok');
+        const altStr = t.altitudeM != null
+          ? `${t.altitudeM}m${t.trackAltitudeFt != null ? ` (${t.trackAltitudeFt}ft)` : ''}`
+          : '-';
+        const ips = Array.isArray(t.unitIpList) && t.unitIpList.length ? `<div class="muted mono">IPs: ${esc(t.unitIpList.join(', '))}</div>` : '';
+        const stream = t.liveStreamUri ? `<div class="muted mono">Stream: ${esc(t.liveStreamUri)}</div>` : '';
+        const tns = Array.isArray(t.assoc_tns) && t.assoc_tns.length
+          ? `<div style="margin-top:4px;">${t.assoc_tns.map((tn) => `<span class="pill purple">${esc(tn.tn_type)}:${esc(tn.tn_value)}</span>`).join(' ')}</div>`
+          : '';
+        rows.push(`
+          <tr class="${st === 'LOST' ? 'state-lost' : ''}">
+            <td data-label="สถานะ"><span class="pill ${stCls}">${esc(st)}${t.lastKnownPosition ? ' (LKP)' : ''}</span><div class="muted">${fmtAge(t.ageSec)}</div></td>
+            <td data-label="Callsign"><strong>${esc(t.displayName || t.callsign)}</strong><div class="mono muted">${esc(t.serialNumber)}</div></td>
+            <td data-label="Domain"><span class="pill accent">${esc(t.assetDomain || 'GROUND')}</span><div class="muted">${esc(t.format || '-')}</div>${tns}</td>
+            <td data-label="GPS"><a href="https://maps.google.com/?q=${t.latitude},${t.longitude}" target="_blank" rel="noopener" class="mono">${Number(t.latitude).toFixed(5)}, ${Number(t.longitude).toFixed(5)}</a></td>
+            <td data-label="Alt/Spd/Hdg" class="mono">Alt: ${esc(altStr)}<br>Spd: ${t.speedKph ?? '-'} km/h / Hdg: ${t.headingDeg ?? '-'}°</td>
+            <td data-label="Telemetry"><div>${esc(t.transport || '-')} (${esc(t.remote || '-')})</div>${ips}${stream}</td>
+            <td data-label="Last Seen">${fmtTime(t.receivedAt || t.recordedAt)}</td>
+          </tr>`);
+      });
+
+      (units || []).forEach((u) => {
+        const uk = String(u.unitUuid || u.key || '').toLowerCase();
+        if (uk && seenKeys.has(uk)) return;
+        const st = u.entityStatus || 'ACTIVE';
+        const stCls = st === 'LOST' ? 'lost' : (st === 'EXITED' ? 'warn' : 'ok');
+        const hasGps = u.latitude != null && u.longitude != null;
+        const tns = Array.isArray(u.assoc_tns) && u.assoc_tns.length
+          ? `<div style="margin-top:4px;">${u.assoc_tns.map((tn) => `<span class="pill purple">${esc(tn.tn_type)}:${esc(tn.tn_value)}</span>`).join(' ')}</div>`
+          : '';
+        rows.push(`
+          <tr class="${st === 'LOST' ? 'state-lost' : ''}">
+            <td data-label="สถานะ"><span class="pill ${stCls}">${esc(st)}${u.lastKnownPosition ? ' (LKP)' : ''}</span><div class="muted">${fmtAge(u.ageSec)}</div></td>
+            <td data-label="Callsign"><strong>${esc(u.callsign || u.originatorCallsign || uk.slice(0, 8))}</strong><div class="mono muted">${esc(u.unitUuid || u.key)}</div></td>
+            <td data-label="Domain"><span class="pill purple">${esc(u.domain)}</span>${tns}</td>
+            <td data-label="GPS">${hasGps ? `<a href="https://maps.google.com/?q=${u.latitude},${u.longitude}" target="_blank" rel="noopener" class="mono">${Number(u.latitude).toFixed(5)}, ${Number(u.longitude).toFixed(5)}</a>` : '<span class="muted">No GPS in frame</span>'}</td>
+            <td data-label="Alt/Spd/Hdg" class="mono">Alt: ${u.altitudeM ?? '-'}m / CE: ${u.accuracyM ?? '-'}m / Hdg: ${u.bearingDeg ?? '-'}°</td>
+            <td data-label="Telemetry">${esc(u.transport)} / ${esc(u.packetCount)} pkts${u.description ? `<div class="muted">${esc(u.description)}</div>` : ''}</td>
+            <td data-label="Last Seen">${fmtTime(u.lastSeen)}</td>
+          </tr>`);
+      });
+
+      const ovCount = (overlays || []).length;
+      $('cntTactical').textContent = String(rows.length + ovCount);
+      $('tbodyTactical').innerHTML = rows.length
+        ? rows.join('')
+        : '<tr><td colspan="7" class="empty">ยังไม่มีข้อมูลพิกัดหน่วย — กด Test CoT หรือรอทราฟฟิกจาก Wayren/MIMS</td></tr>';
+
+      if (ovCount > 0) {
+        $('overlaysSection').hidden = false;
+        $('gridOverlays').innerHTML = overlays.map((ov) => `
+          <article class="sub-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong class="ic-row">${ico('layers')}<span>${esc(ov.name || ov.guid)}</span></strong>
+              <span class="pill accent">${esc(ov.kind)}</span>
+            </div>
+            <div class="muted">Originator: ${esc(ov.originator || '-')} / Points: ${ov.points_count ?? 0}${ov.vehicle_type ? ` / Mode: ${esc(ov.vehicle_type)}` : ''}${ov.jump_type ? ` / Jump: ${esc(ov.jump_type)}` : ''}</div>
+            <div class="muted mono">Age: ${ov.age_sec}s / TTL remaining: ${ov.ttl_remaining_sec}s</div>
+          </article>`).join('');
+      } else {
+        $('overlaysSection').hidden = true;
+      }
+    }
+
+    function renderTelemetry(bio, radios, events, ptts) {
+      if (bio && bio.length) {
+        $('gridBiometrics').innerHTML = bio.map((b) => {
+          const pct = Math.max(0, Math.min(100, (Number(b.ttl_remaining_sec || 0) / 20) * 100));
+          return `
+            <article class="sub-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong class="ic-row">${ico('heart')}<span>${esc(b.name || b.guid || 'Biometrics')}</span></strong>
+                <span class="pill ${b.ttl_remaining_sec <= 5 ? 'danger' : 'ok'}">${esc(b.ttl_remaining_sec)}s / 20s</span>
+              </div>
+              <div class="mono" style="font-size:13px;">HR: <strong>${b.heart_rate ?? '-'}</strong> bpm / SpO2: <strong>${b.spo2 ?? '-'}%</strong> / RR: ${b.resp_rate ?? '-'}</div>
+              <div class="muted">HRV: ${b.hrv ?? '-'} / Skin: ${b.skin_temp ?? '-'}C / Core: ${b.core_temp ?? '-'}C / Valid: ${b.has_valid_reading ? 'YES' : 'NO'}</div>
+              <div class="ttl-bar"><div class="ttl-fill ${b.ttl_remaining_sec <= 5 ? 'low' : ''}" style="width:${pct}%"></div></div>
+            </article>`;
+        }).join('');
+      } else {
+        $('gridBiometrics').innerHTML = '<div class="sub-card empty">ยังไม่มีข้อมูล Biometrics ในช่วง 20 วินาทีล่าสุด</div>';
+      }
+
+      if (radios && radios.length) {
+        $('gridRadios').innerHTML = radios.map((r) => {
+          const nbs = (r.neighbors || []).map((nb) => {
+            const lq = nb.neighborLinkQualityStatus || 'UNKNOWN';
+            const lqCls = lq === 'GOOD' ? 'ok' : (lq === 'FAIR' ? 'warn' : (lq === 'POOR' || lq === 'NO_SIGNAL' ? 'danger' : 'lost'));
+            const metrics = (nb.metrics || []).map((m) => `${m.name}: ${m.overall ?? m.value ?? '-'}`).join(' | ');
+            return `<div style="border-top:1px dashed var(--border); padding-top:6px; font-size:12px;">
+              <div style="display:flex; justify-content:space-between; gap:6px;">
+                <span class="mono">${esc(nb.neighborRadioName || nb.neighborRadioIp || nb.radioUnitIdentifier?.name || 'Neighbor')}</span>
+                <span class="pill ${lqCls}">${esc(lq)}</span>
+              </div>
+              <div class="muted mono">${esc(metrics || 'No metrics')}${nb.distanceToNeighborRadio != null ? ` / ${Math.round(nb.distanceToNeighborRadio)}m` : ''}</div>
+            </div>`;
+          }).join('');
+          return `
+            <article class="sub-card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong class="ic-row">${ico('radio')}<span>${esc(r.name || r.own_ip || 'Radio Node')}</span></strong>
+                <span class="pill accent">${esc(r.source_radio || 'RADIO')}</span>
+              </div>
+              <div class="muted mono">IP: ${esc(r.own_ip || '-')} / Neighbors: ${r.neighbors_count || 0} / ${fmtAge(r.age_sec)}</div>
+              ${nbs}
+            </article>`;
+        }).join('');
+      } else {
+        $('gridRadios').innerHTML = '<div class="sub-card empty">ยังไม่มีข้อมูลสถานะวิทยุ (RADIO_DATA / RadioUnitMessageApi)</div>';
+      }
+
+      const combined = [
+        ...(ptts || []).map((p) => ({ ...p, _isPtt: true })),
+        ...(events || []),
+      ];
+      $('cntTelemetry').textContent = String((bio?.length || 0) + (radios?.length || 0) + (events?.length || 0));
+      if (combined.length) {
+        $('tbodyEvents').innerHTML = combined.slice(0, 60).map((ev) => {
+          const kind = ev.kind || ev.action || 'Event';
+          const pillCls = kind.includes('Alert') ? 'danger' : (kind.includes('PTT') ? 'purple' : (kind.includes('FreeText') ? 'accent' : 'ok'));
+          let detail = '-';
+          if (ev.text) detail = `${ev.is_broadcast ? '[Broadcast] ' : ''}${ev.text}${ev.media_names?.length ? ` [Media: ${ev.media_names.join(', ')}]` : ''}`;
+          else if (ev.severity) detail = `Severity: ${ev.severity} / ${ev.name || ''}`;
+          else if (ev.jump_type !== undefined) detail = `${ev.jump_type || 'JM'} / ${ev.points_count || 0} pts / FT:${ev.ft ?? '-'} K:${ev.k ?? '-'}`;
+          else if (ev.assoc_tns?.length) detail = ev.assoc_tns.map((x) => `${x.tn_type}:${x.tn_value}`).join(', ');
+          else if (ev.audio_bytes !== undefined) detail = `OPUS Audio ${ev.audio_bytes}B / Seq=${ev.sequence} / Marker=${ev.marker}`;
+          else if (ev.cid) detail = `IPFS CID: ${ev.cid} (${ev.protocol || '/file_share/2.0.0'})`;
+          else if (ev.points_count !== undefined) detail = `${ev.points_count} pts${ev.vehicle_type ? ` (${ev.vehicle_type})` : ''}${ev.radius ? ` / r=${Math.round(ev.radius)}m` : ''}`;
+          else detail = `${ev.action || ''} ${ev.guid || ''}`;
+          return `
+            <tr class="${ev.seq ? 'clickable' : ''}" data-seq="${esc(ev.seq || '')}">
+              <td data-label="เวลา">${fmtTime(ev.received_at)}</td>
+              <td data-label="ประเภท"><span class="pill ${pillCls}">${esc(kind)}</span></td>
+              <td data-label="ผู้ส่ง"><strong>${esc(ev.originator || ev.name || '-')}</strong></td>
+              <td data-label="รายละเอียด">${esc(detail)}</td>
+              <td data-label="Transport" class="mono muted">${esc(ev.transport || '-')}</td>
+            </tr>`;
+        }).join('');
+      } else {
+        $('tbodyEvents').innerHTML = '<tr><td colspan="5" class="empty">ยังไม่มี Events ในรอบนี้</td></tr>';
+      }
+    }
+
+    function renderFiles(files, pending) {
+      $('cntFiles').textContent = String((files?.length || 0) + (pending?.length || 0));
+      if (pending && pending.length) {
+        $('pendingBox').hidden = false;
+        $('gridPending').innerHTML = pending.map((p) => `
+          <div class="sub-card">
+            <div style="display:flex; justify-content:space-between;">
+              <strong class="mono">Chunk Stream ${esc(p.msg_id.slice(0, 8))}</strong>
+              <span class="pill warn">${p.percent}%</span>
+            </div>
+            <div class="muted">${p.bytes_received} / ${p.total_len || p.estimated_total_bytes} bytes / ${p.chunks_received} chunks</div>
+            <div class="ttl-bar"><div class="ttl-fill" style="width:${p.percent}%"></div></div>
+          </div>`).join('');
+      } else {
+        $('pendingBox').hidden = true;
+      }
+
+      if (files && files.length) {
+        $('gridFiles').innerHTML = files.map((f) => {
+          const isImg = String(f.mime_type || '').startsWith('image/');
+          const scopeCls = f.file_scope === 'chat' ? 'accent' : 'purple';
+          const scopeLbl = f.file_scope === 'chat' ? `CHAT${f.chat_name ? ` (${f.chat_name})` : ''}` : 'BROADCAST';
+          return `
+            <article class="sub-card">
+              <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+                <strong style="overflow:hidden; text-overflow:ellipsis;">${esc(f.filename)}</strong>
+                <span class="pill ${scopeCls}">${esc(scopeLbl)}</span>
+              </div>
+              <div class="muted mono">${esc(f.source)} / ${esc(f.mime_type)} / ${esc(f.size_bytes)} B / ${fmtTime(f.received_at)}</div>
+              ${isImg ? `<img class="media-thumb" src="${esc(f.url)}" alt="${esc(f.filename)}" loading="lazy" />` : ''}
+              <div class="row-flex" style="margin-top:4px;">
+                <a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener">${ico('eye')} เปิดดู</a>
+                <a class="btn" href="${esc(f.url)}" download="${esc(f.filename)}">${ico('download')} ดาวน์โหลด</a>
+              </div>
+            </article>`;
+        }).join('');
+      } else {
+        $('gridFiles').innerHTML = '<div class="sub-card empty">ยังไม่มีไฟล์หรือรูปภาพที่ประกอบสำเร็จ</div>';
+      }
+    }
+
+    function renderWireAndChecklist(captures, checklist) {
+      STATE.capturesBySeq.clear();
+      (captures || []).forEach((c) => STATE.capturesBySeq.set(Number(c.seq), c));
+      $('cntWire').textContent = String((captures || []).length);
+
+      const fMode = $('selWireFilter').value;
+      const filtered = (captures || []).filter((c) => {
+        if (fMode === 'tracks') return Number(c.parsed_tracks_count || 0) > 0;
+        if (fMode === 'events') return Boolean(c.mims_event);
+        if (fMode === 'proto3') return c.format === 'mims_proto3' || c.format === 'virtual_ptt_rtp';
+        if (fMode === 'crypto') return c.crypto_status !== 'plaintext';
+        return true;
+      });
+
+      $('tbodyWire').innerHTML = filtered.length ? filtered.map((c) => {
+        const crCls = c.crypto_status === 'encrypted_locked' ? 'danger' : (c.crypto_status === 'decrypted' ? 'ok' : 'accent');
+        return `
+          <tr class="clickable" data-seq="${esc(c.seq)}">
+            <td data-label="Seq" class="mono"><strong>#${esc(c.seq)}</strong></td>
+            <td data-label="เวลา">${fmtTime(c.received_at)}</td>
+            <td data-label="Port" class="mono">${esc(c.transport)}:${esc(c.listen_port)}</td>
+            <td data-label="Remote" class="mono">${esc(c.remote)}</td>
+            <td data-label="Format"><span class="pill ${crCls}">${esc(c.format)}</span>${c.crypto_status !== 'plaintext' ? ` <span class="pill warn">${esc(c.crypto_status)}</span>` : ''}</td>
+            <td data-label="Size" class="mono">${esc(c.size_bytes)} B</td>
+            <td data-label="Preview" class="mono muted" style="max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(c.text_preview || '-')}</td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="7" class="empty">ไม่มีแพ็กเก็ตที่ตรงตัวกรองนี้</td></tr>';
+
+      $('gridChecklist').innerHTML = (checklist || []).map((item) => `
+        <div class="chk-item ${item.captured ? 'hit' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong class="ic-row">${ico(item.captured ? 'check' : 'circle', 'ico-sm')}<span>${esc(item.label)}</span></strong>
+            <span class="pill ${item.captured ? 'ok' : 'lost'}">${esc(item.count)}</span>
+          </div>
+          <div class="muted">${esc(item.hint)}${item.last_seq ? ` / Seq #${item.last_seq}` : ''}</div>
+        </div>`).join('');
+    }
+
+    function syncFormDefaultsOnce(data) {
+      if (STATE.lastData) return;
+      const ws = data.wayren_rest_status || {};
+      const rs = data.relay_status || {};
+      const ag = data.aging_config || {};
+      const cop = data.forward_config || {};
+      if (ws.host) $('inWayrenHost').value = ws.host;
+      if (Array.isArray(ws.channels) && ws.channels.length) $('inWayrenChannels').value = ws.channels.join(',');
+      if (rs.peer_a_ip) $('inPeerAIp').value = rs.peer_a_ip;
+      if (ag.bft_aging_sec) $('inBftAging').value = ag.bft_aging_sec;
+      if (ag.track_aging_sec) $('inTrackAging').value = ag.track_aging_sec;
+      if (ag.shape_aging_sec) $('inOverlayAging').value = ag.shape_aging_sec;
+      if (cop.ingest_url) $('inCopUrl').value = cop.ingest_url;
+      if (cop.mission_id) $('inMissionId').value = cop.mission_id;
+    }
+
+    async function fetchAndRender() {
+      try {
+        const data = await apiJson('/api/status?limit=80');
+        syncFormDefaultsOnce(data);
+        STATE.lastData = data;
+        $('clockText').textContent = new Date().toLocaleTimeString('th-TH', { hour12: false });
+
+        const st = data.stats || {};
+        const tracks = data.active_tracks || [];
+        const units = data.wayren_units || [];
+        const overlays = data.tactical_overlays || [];
+        const activeCnt = tracks.filter((t) => (t.entityStatus || 'ACTIVE') === 'ACTIVE').length;
+        const lostCnt = tracks.filter((t) => t.entityStatus === 'LOST').length;
+
+        $('kpiPackets').textContent = String(st.total_packets || 0);
+        $('kpiSyncSub').textContent = `Sync beacons: ${st.sync_beacon_count || 0}`;
+        $('kpiUnits').textContent = `${activeCnt} / ${lostCnt}`;
+        $('kpiTracksSub').textContent = `Wayren Units: ${units.length} / SSE: ${st.sse_clients || 0}`;
+
+        const cs = data.crypto_status || {};
+        const cCounts = cs.counts || {};
+        $('kpiCrypto').textContent = cs.has_key ? `KEY (${cs.key_len} ch)` : 'NO KEY';
+        $('kpiCryptoSub').textContent = `Locked: ${cCounts.locked || 0} / Decrypted: ${cCounts.decrypted || 0}`;
+        $('cryptoBadge').textContent = cs.has_key ? 'KEY ACTIVE' : 'NO KEY';
+        $('cryptoBadge').className = `pill ${cs.has_key ? 'ok' : 'warn'}`;
+
+        const bio = data.biometrics_feed || [];
+        const radios = data.radio_status_feed || [];
+        const ptts = data.ptt_feed || [];
+        $('kpiTelemetry').textContent = `${bio.length} / ${radios.length} / ${ptts.length}`;
+
+        $('kpiChecklist').textContent = `${st.checklist_covered || 0} / ${st.checklist_total || 17}`;
+        $('kpiFilesSub').textContent = `Files: ${st.files_count || 0} / Events: ${st.events_count || 0}`;
+
+        const fc = data.forward_config || {};
+        const ws = data.wayren_rest_status || {};
+        $('kpiBridge').textContent = fc.enabled ? (fc.stats?.last_status || 'ON') : 'LOCAL SSE';
+        $('kpiPollerSub').textContent = `:7070 Poller: ${ws.enabled ? `ON (${ws.messages_pulled} msgs)` : 'OFF'}`;
+        $('pollerBadge').textContent = ws.enabled ? `ON (${ws.messages_pulled} msgs)` : 'OFF';
+        $('pollerBadge').className = `pill ${ws.enabled ? 'ok' : 'lost'}`;
+        $('pollerStatusDetail').textContent = ws.last_error
+          ? `Error: ${ws.last_error}`
+          : `Cursor receive_num: ${ws.last_receive_num ?? '-'} / Relay: ${data.relay_status?.enabled ? 'ON' : 'OFF'}`;
+        $('copBadge').textContent = fc.enabled ? 'FORWARD ON' : 'SSE READY';
+
+        renderOverlapAndNetwork(data.network_diagnostics);
+        renderSplit(data.device_split);
+        renderTactical(tracks, units, overlays);
+        renderTelemetry(bio, radios, data.events_feed, ptts);
+        renderFiles(data.received_files, data.pending_transfers);
+        renderWireAndChecklist(data.recent_captures, data.function_checklist);
+      } catch (err) {
+        $('liveStateText').textContent = `Reconnect error (${err.message})`;
+      }
+    }
+
+    function resetPolling() {
+      clearInterval(STATE.timer);
+      if (!STATE.paused) {
+        STATE.timer = setInterval(fetchAndRender, 1500);
+      }
+    }
+
+    $('btnTogglePoll').addEventListener('click', () => {
+      STATE.paused = !STATE.paused;
+      $('liveDot').classList.toggle('paused', STATE.paused);
+      $('liveStateText').textContent = STATE.paused ? 'Paused' : 'Live Polling (1.5s)';
+      $('btnTogglePoll').innerHTML = STATE.paused ? `${ico('play')}<span>Resume</span>` : `${ico('pause')}<span>Pause</span>`;
+      resetPolling();
+      if (!STATE.paused) fetchAndRender();
+    });
+
+    $('btnRefreshNow').addEventListener('click', fetchAndRender);
+    $('selWireFilter').addEventListener('change', () => {
+      if (STATE.lastData) renderWireAndChecklist(STATE.lastData.recent_captures, STATE.lastData.function_checklist);
+    });
+
+    document.addEventListener('click', (e) => {
+      const row = e.target.closest('tr.clickable[data-seq]');
+      if (row && row.dataset.seq) openPacketModal(row.dataset.seq);
+    });
+
+    $('btnTestCot').addEventListener('click', async () => {
+      try {
+        await apiJson('/api/blackbox/test-send', { method: 'POST', body: JSON.stringify({ fmt: 'cot_xml', port: 6969 }) });
+        showToast('ส่ง CoT Test Packet เข้า UDP:6969 สำเร็จ');
+        fetchAndRender();
+      } catch (e) { showToast(`ส่งไม่สำเร็จ: ${e.message}`, true); }
+    });
+
+    $('btnClear').addEventListener('click', async () => {
+      await apiJson('/api/captures/clear', { method: 'POST' });
+      showToast('ล้างข้อมูล Captures ในหน่วยความจำแล้ว');
+      fetchAndRender();
+    });
+
+    $('btnPollerStart').addEventListener('click', async () => {
+      try {
+        const channels = $('inWayrenChannels').value.split(',').map((s) => s.trim()).filter(Boolean);
+        await apiJson('/api/wayren-rest/config', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: true, host: $('inWayrenHost').value.trim(), port: 7070, channels, interval_sec: 1.5 }),
+        });
+        showToast('เปิด Wayren :7070 Poller แล้ว');
+        fetchAndRender();
+      } catch (e) { showToast(`เปิดไม่สำเร็จ: ${e.message}`, true); }
+    });
+
+    $('btnPollerStop').addEventListener('click', async () => {
+      await apiJson('/api/wayren-rest/config', { method: 'POST', body: JSON.stringify({ enabled: false }) });
+      showToast('ปิด Wayren :7070 Poller แล้ว');
+      fetchAndRender();
+    });
+
+    $('btnRelayToggle').addEventListener('click', async () => {
+      const cur = Boolean(STATE.lastData?.relay_status?.enabled);
+      await apiJson('/api/relay/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          enabled: !cur,
+          peer_a_ip: $('inPeerAIp').value.trim(),
+          peer_b_ip: $('inWayrenHost').value.trim(),
+          port: 14000,
+        }),
+      });
+      showToast(!cur ? 'เปิด UDP:14000 Relay แล้ว' : 'ปิด UDP:14000 Relay แล้ว');
+      fetchAndRender();
+    });
+
+    $('btnProbeHost').addEventListener('click', async () => {
+      const host = $('inWayrenHost').value.trim();
+      const res = await apiJson('/api/blackbox/probe', { method: 'POST', body: JSON.stringify({ host, ports: [7070, 8080, 14000, 43210, 43594] }) });
+      const openPorts = (res.results || []).filter((r) => r.open).map((r) => r.port);
+      showToast(openPorts.length ? `${host} เปิดพอร์ต: ${openPorts.join(', ')}` : `${host} ไม่พบพอร์ตเปิดจากรายการทดสอบ`);
+    });
+
+    $('btnSetKey').addEventListener('click', async () => {
+      await apiJson('/api/crypto/key', { method: 'POST', body: JSON.stringify({ key: $('inCryptoKey').value }) });
+      showToast('อัปเดตคีย์ถอดรหัสและถอดซ้ำในบัฟเฟอร์แล้ว');
+      fetchAndRender();
+    });
+
+    $('btnClearKey').addEventListener('click', async () => {
+      $('inCryptoKey').value = '';
+      await apiJson('/api/crypto/key', { method: 'DELETE' });
+      showToast('ล้างคีย์และล็อกแพ็กเก็ตเข้ารหัสแล้ว');
+      fetchAndRender();
+    });
+
+    $('btnSendEncrypted').addEventListener('click', async () => {
+      const passphrase = $('inCryptoKey').value.trim() || '1234';
+      await apiJson('/api/crypto/test-encrypted', { method: 'POST', body: JSON.stringify({ passphrase, port: 43210 }) });
+      showToast(`ส่ง Lab E2EE Packet (Key len=${passphrase.length}) แล้ว`);
+      fetchAndRender();
+    });
+
+    $('btnSaveAging').addEventListener('click', async () => {
+      const ovVal = Number($('inOverlayAging').value || 120);
+      await apiJson('/api/aging/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          bft_aging_sec: Number($('inBftAging').value || 60),
+          track_aging_sec: Number($('inTrackAging').value || 60),
+          shape_aging_sec: ovVal,
+          route_aging_sec: ovVal,
+          jm_aging_sec: ovVal,
+        }),
+      });
+      showToast('บันทึกเวลา Entity Aging ตาม Scytalys ICD แล้ว');
+      fetchAndRender();
+    });
+
+    $('btnSaveCop').addEventListener('click', async () => {
+      await apiJson('/api/copv2/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          ingest_url: $('inCopUrl').value.trim(),
+          mission_id: $('inMissionId').value.trim(),
+          api_key: $('inCopKey').value.trim(),
+        }),
+      });
+      showToast('บันทึกค่า COPv2 Ingest Bridge แล้ว');
+      fetchAndRender();
+    });
+
+    fetchAndRender();
+    resetPolling();
   </script>
 </body>
 </html>

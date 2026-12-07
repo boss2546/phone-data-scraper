@@ -33,4 +33,23 @@ class LocalWayrenInspectorTest {
     assertTrue(summary.contains("FO-FDC=true"))
     assertTrue(summary.contains("HUB=F82BE6600115"))
   }
+
+  @Test
+  fun parseWayren8084MessageArray_extractsAndSortsNewMessages() {
+    val payload = """
+      [
+        {"data":[10,11,84,114,97,99,107,68,111,109,97,105,110],"metadata":{"receive_num":"12"}},
+        {"data":[10,15,66,108,117,101,102,111,114,99,101,68,111,109,97,105,110],"metadata":{"receive_num":"10"}},
+        {"data":[1,2,3],"metadata":{"receive_num":"9"}}
+      ]
+    """.trimIndent()
+    val res = LocalWayrenInspector.parseWayren8084MessageArray(
+      jsonText = payload,
+      channelId = "3883177442805791130",
+      afterReceiveNum = 9L,
+    )
+    assertTrue(res.size == 2)
+    assertTrue(res[0].receiveNum == 10L && res[0].domainHint == "BlueforceDomain")
+    assertTrue(res[1].receiveNum == 12L && res[1].domainHint == "TrackDomain")
+  }
 }

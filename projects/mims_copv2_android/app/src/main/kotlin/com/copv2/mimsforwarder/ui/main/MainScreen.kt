@@ -56,11 +56,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.copv2.mimsforwarder.data.ForwarderRepository
 import com.copv2.mimsforwarder.model.ForwarderConfig
-import com.copv2.mimsforwarder.model.ParsedTrack
+import com.copv2.mimsforwarder.model.OutboundProtocol
+import com.copv2.mimsforwarder.model.PayloadMode
 import com.copv2.mimsforwarder.network.Copv2HttpClient
 import com.copv2.mimsforwarder.network.LocalWayrenInspector
-import com.copv2.mimsforwarder.parser.Copv2PayloadBuilder
-import com.copv2.mimsforwarder.parser.TelemetryParser
 import com.copv2.mimsforwarder.service.ForwarderService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,13 +91,25 @@ fun MainScreen(
   val snapshot by ForwarderRepository.snapshot.collectAsStateWithLifecycle()
   val savedConfig by ForwarderRepository.config.collectAsStateWithLifecycle()
 
-  var ingestUrl by remember(savedConfig.ingestUrl) { mutableStateOf(savedConfig.ingestUrl) }
+  var outboundTarget by remember(savedConfig.outboundTarget) { mutableStateOf(savedConfig.outboundTarget) }
+  var outboundProtocol by remember(savedConfig.outboundProtocol) { mutableStateOf(savedConfig.outboundProtocol) }
+  var payloadMode by remember(savedConfig.payloadMode) { mutableStateOf(savedConfig.payloadMode) }
   var apiKey by remember(savedConfig.apiKey) { mutableStateOf(savedConfig.apiKey) }
   var missionId by remember(savedConfig.missionId) { mutableStateOf(savedConfig.missionId) }
   var deviceLabel by remember(savedConfig.fallbackDeviceId) { mutableStateOf(savedConfig.fallbackDeviceId) }
+  var inboundUdpPorts by remember(savedConfig.inboundUdpPorts) { mutableStateOf(savedConfig.inboundUdpPorts) }
+  var inboundMulticastGroups by remember(savedConfig.inboundMulticastGroups) { mutableStateOf(savedConfig.inboundMulticastGroups) }
+  var inboundHttpPortText by remember(savedConfig.inboundHttpPort) { mutableStateOf(savedConfig.inboundHttpPort.toString()) }
+  var enableLocalWayren8084 by remember(savedConfig.enableLocalWayren8084) { mutableStateOf(savedConfig.enableLocalWayren8084) }
+  var localWayrenBaseUrl by remember(savedConfig.localWayrenBaseUrl) { mutableStateOf(savedConfig.localWayrenBaseUrl) }
+  var wayrenChannelIds by remember(savedConfig.wayrenChannelIds) { mutableStateOf(savedConfig.wayrenChannelIds) }
   var wayrenPollUrl by remember(savedConfig.wayrenPollUrl) { mutableStateOf(savedConfig.wayrenPollUrl) }
+  var downlinkPollUrl by remember(savedConfig.downlinkPollUrl) { mutableStateOf(savedConfig.downlinkPollUrl) }
+  var localRelayTarget by remember(savedConfig.localRelayTarget) { mutableStateOf(savedConfig.localRelayTarget) }
+  var enableLocalRelay by remember(savedConfig.enableLocalRelay) { mutableStateOf(savedConfig.enableLocalRelay) }
   var enableScreenReader by remember(savedConfig.enableScreenReader) { mutableStateOf(savedConfig.enableScreenReader) }
   var enableFileWatcher by remember(savedConfig.enableFileWatcher) { mutableStateOf(savedConfig.enableFileWatcher) }
+
   var testSending by remember { mutableStateOf(false) }
   var scanning by remember { mutableStateOf(false) }
 
@@ -108,19 +119,34 @@ fun MainScreen(
     ForwarderRepository.updateLocalIps(ips)
   }
 
-  val saveCurrentConfig = {
-    ForwarderRepository.saveConfig(
-      context,
-      ForwarderConfig(
-        ingestUrl = ingestUrl,
-        apiKey = apiKey,
-        missionId = missionId,
-        fallbackDeviceId = deviceLabel,
-        wayrenPollUrl = wayrenPollUrl,
-        enableScreenReader = enableScreenReader,
-        enableFileWatcher = enableFileWatcher,
-      ),
+  val buildConfigFromUi = {
+    ForwarderConfig(
+      outboundTarget = outboundTarget,
+      outboundProtocol = outboundProtocol,
+      payloadMode = payloadMode,
+      apiKey = apiKey,
+      missionId = missionId,
+      fallbackDeviceId = deviceLabel,
+      inboundUdpPorts = inboundUdpPorts,
+      inboundMulticastGroups = inboundMulticastGroups,
+      inboundHttpPort = inboundHttpPortText.trim().toIntOrNull()?.coerceIn(0, 65535) ?: 0,
+      enableLocalWayren8084 = enableLocalWayren8084,
+      localWayrenBaseUrl = localWayrenBaseUrl,
+      wayrenChannelIds = wayrenChannelIds,
+      wayrenPollUrl = wayrenPollUrl,
+      downlinkPollUrl = downlinkPollUrl,
+      localRelayTarget = localRelayTarget,
+      enableLocalRelay = enableLocalRelay,
+      enableScreenReader = enableScreenReader,
+      enableFileWatcher = enableFileWatcher,
     )
+  }
+
+  val saveCurrentConfig = { restartIfActive: Boolean ->
+    ForwarderRepository.saveConfig(context, buildConfigFromUi())
+    if (restartIfActive) {
+      ForwarderService.restartIfRunning(context)
+    }
   }
 
   val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -133,6 +159,19 @@ fun MainScreen(
     cursorColor = TacticalGreen,
   )
 
+  val chipColors = FilterChipDefaults.filterChipColors(
+    containerColor = TacticalPanelAlt,
+    labelColor = TacticalTextSecondary,
+    selectedContainerColor = TacticalGreenContainer,
+    selectedLabelColor = Color.White,
+  )
+
+  val primaryIp = snapshot.localIps.firstOrNull()
+    ?.substringAfter(':')
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "<PHONE_IP>"
+
   Scaffold(
     containerColor = TacticalBg,
     topBar = {
@@ -141,14 +180,14 @@ fun MainScreen(
           title = {
             Column {
               Text(
-                "MIMS-COPv2 TACTICAL RELAY",
+                "UNIVERSAL TACTICAL RELAY",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 letterSpacing = 0.8.sp,
                 color = TacticalTextPrimary,
               )
               Text(
-                "ระบบเชื่อมโยงข้อมูลพิกัดยุทธวิธี  |  VER 2.0.3",
+                "ระบบรับ-ส่งข้อมูลกลางทุกหน่วย | VER 3.0.0",
                 fontSize = 11.sp,
                 color = TacticalTextSecondary,
               )
@@ -192,7 +231,7 @@ fun MainScreen(
         .padding(10.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      // 1. Network Status & Command Control Card
+      // 1. Control & Live Metrics
       TacticalCard(title = "สถานะเครือข่ายและการปฏิบัติการ (RELAY CONTROL)") {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -200,7 +239,7 @@ fun MainScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            if (snapshot.localIps.isEmpty()) "IP ADDRESS: ไม่พบสัญญาณ IPv4 (ตรวจสอบ Wi-Fi / LAN / 5G)"
+            if (snapshot.localIps.isEmpty()) "IP ADDRESS: ไม่พบ IPv4 (ตรวจสอบ Wi-Fi / LAN / 4G-5G)"
             else "IP ADDRESS: ${snapshot.localIps.joinToString("  |  ")}",
             fontFamily = FontFamily.Monospace,
             fontSize = 11.5.sp,
@@ -245,7 +284,7 @@ fun MainScreen(
               if (snapshot.isRunning) TacticalRed else TacticalGreen,
             ),
             onClick = {
-              saveCurrentConfig()
+              saveCurrentConfig(false)
               if (snapshot.isRunning) {
                 ForwarderService.stop(context)
               } else {
@@ -254,7 +293,7 @@ fun MainScreen(
             },
           ) {
             Text(
-              if (snapshot.isRunning) "ยุติการปฏิบัติงาน" else "เริ่มการเชื่อมโยงและส่งข้อมูล",
+              if (snapshot.isRunning) "ยุติการปฏิบัติงาน" else "เริ่มรับ-ส่งข้อมูล",
               fontWeight = FontWeight.Bold,
               fontSize = 13.sp,
             )
@@ -265,31 +304,10 @@ fun MainScreen(
             shape = RoundedCornerShape(4.dp),
             border = BorderStroke(1.dp, TacticalOlive),
             onClick = {
-              saveCurrentConfig()
+              saveCurrentConfig(false)
               testSending = true
-              scope.launch {
-                val outcome = withContext(Dispatchers.IO) {
-                  val sampleTrack = ParsedTrack(
-                    serialNumber = "${deviceLabel.ifBlank { "SM-G766B" }}-TEST",
-                    callsign = "${deviceLabel.ifBlank { "SM-G766B" }}-TEST",
-                    displayName = "MIMS Tactical Relay v2.0 Test",
-                    latitude = 13.91395,
-                    longitude = 100.45189,
-                    altitudeM = 12.0,
-                    speedKph = 0.0,
-                    headingDeg = 0.0,
-                    recordedAt = TelemetryParser.utcNowIso(),
-                    rawType = "ANDROID_V2_TEST",
-                    remarks = "Tactical relay connectivity verification v2.0",
-                  )
-                  val payload = Copv2PayloadBuilder.buildIngestArray(listOf(sampleTrack), missionId).toString()
-                  Copv2HttpClient.postJsonArray(ingestUrl, payload, apiKey)
-                }
-                ForwarderRepository.recordHttpResult(outcome.ok, outcome.summary)
-                ForwarderRepository.appendLog(
-                  if (outcome.ok) "OK" else "ERR",
-                  "TEST SIGNAL -> $ingestUrl : ${outcome.summary}",
-                )
+              val cfgSnapshot = buildConfigFromUi()
+              ForwarderRepository.sendTestSignalNow(cfgSnapshot) {
                 testSending = false
               }
             },
@@ -303,18 +321,176 @@ fun MainScreen(
         }
       }
 
-      // 2. KPI Metrics Row
+      // KPI Metrics Row
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        KpiMiniCard("UDP RX", snapshot.rxPackets.toString(), TacticalCyan, Modifier.weight(1f))
-        KpiMiniCard("FILE", snapshot.fileTracksTotal.toString(), Color(0xFFC084FC), Modifier.weight(1f))
-        KpiMiniCard("SCREEN", snapshot.screenTracksTotal.toString(), Color(0xFF60A5FA), Modifier.weight(1f))
+        KpiMiniCard("RX", snapshot.rxPackets.toString(), TacticalCyan, Modifier.weight(1f))
         KpiMiniCard("TX OK", snapshot.httpSuccessCount.toString(), TacticalGreen, Modifier.weight(1f))
         KpiMiniCard("TX ERR", snapshot.httpErrorCount.toString(), TacticalRed, Modifier.weight(1f))
+        KpiMiniCard("INBOUND", snapshot.downlinkRxCount.toString(), Color(0xFF60A5FA), Modifier.weight(1f))
+        KpiMiniCard("FILE", snapshot.fileTracksTotal.toString(), Color(0xFFC084FC), Modifier.weight(1f))
       }
 
-      // 3. Radio & MIMS Peer Extraction Channels Card
-      TacticalCard(title = "ช่องทางรับข้อมูลยุทธวิธี (TACTICAL ACQUISITION)") {
-        // File Watcher row
+      // 2. Outbound Channel (Send everything received to any IP:Port / URL)
+      TacticalCard(title = "ช่องทางส่งข้อมูลออก (OUTBOUND — ส่งออกทุกอย่างที่รับมา)") {
+        Text("โปรโตคอลส่งออก (Transport Protocol)", fontSize = 11.5.sp, color = TacticalTextSecondary)
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          listOf(
+            OutboundProtocol.UDP to "UDP (ดิบ/เร็ว)",
+            OutboundProtocol.HTTP to "HTTP POST",
+            OutboundProtocol.TCP to "TCP",
+            OutboundProtocol.AUTO to "AUTO",
+          ).forEach { (proto, label) ->
+            FilterChip(
+              selected = outboundProtocol == proto,
+              shape = RoundedCornerShape(4.dp),
+              colors = chipColors,
+              onClick = {
+                outboundProtocol = proto
+                saveCurrentConfig(false)
+              },
+              label = { Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+            )
+          }
+        }
+
+        Text("รูปแบบข้อมูลส่งออก (Payload Mode)", fontSize = 11.5.sp, color = TacticalTextSecondary)
+        Row(
+          modifier = Modifier.horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          listOf(
+            PayloadMode.RAW to "RAW (ส่งดิบทั้งหมด)",
+            PayloadMode.JSON to "JSON (เฉพาะพิกัด)",
+            PayloadMode.BOTH to "BOTH (ดิบ + JSON)",
+          ).forEach { (mode, label) ->
+            FilterChip(
+              selected = payloadMode == mode,
+              shape = RoundedCornerShape(4.dp),
+              colors = chipColors,
+              onClick = {
+                payloadMode = mode
+                saveCurrentConfig(false)
+              },
+              label = { Text(label, fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
+            )
+          }
+        }
+
+        OutlinedTextField(
+          value = outboundTarget,
+          onValueChange = { outboundTarget = it },
+          label = { Text("ปลายทางส่งออก (IP:Port หรือ URL)") },
+          placeholder = { Text("เช่น 58.8.217.249:8003 หรือ https://...", color = TacticalTextSecondary) },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+          OutlinedTextField(
+            value = deviceLabel,
+            onValueChange = { deviceLabel = it },
+            label = { Text("รหัสหน่วย / Node ID") },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.weight(1f),
+          )
+          OutlinedTextField(
+            value = missionId,
+            onValueChange = { missionId = it },
+            label = { Text("รหัสกลุ่ม / Mission ID") },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.weight(1f),
+          )
+        }
+
+        OutlinedTextField(
+          value = apiKey,
+          onValueChange = { apiKey = it },
+          label = { Text("รหัสยืนยันตัวตน x-api-key (ถ้ามี)") },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            "สถานะส่งออกล่าสุด: ${snapshot.lastHttpStatus}",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            color = TacticalTextSecondary,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+          )
+          OutlinedButton(
+            shape = RoundedCornerShape(4.dp),
+            border = BorderStroke(1.dp, TacticalOlive),
+            onClick = { saveCurrentConfig(true) },
+          ) {
+            Text(
+              if (snapshot.isRunning) "บันทึก & รีสตาร์ต" else "บันทึกค่ากำหนด",
+              fontSize = 11.5.sp,
+              color = TacticalTextPrimary,
+            )
+          }
+        }
+      }
+
+      // 3. Inbound & Local Relay Channel
+      TacticalCard(title = "ช่องทางรับข้อมูลเข้าและส่งต่อในเครื่อง (INBOUND & DOWNLINK)") {
+        OutlinedTextField(
+          value = inboundUdpPorts,
+          onValueChange = { inboundUdpPorts = it },
+          label = { Text("พอร์ต UDP รับข้อมูลเข้า (คั่นด้วย ,)") },
+          placeholder = { Text(ForwarderConfig.DEFAULT_UDP_PORTS, color = TacticalTextSecondary) },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+          value = inboundMulticastGroups,
+          onValueChange = { inboundMulticastGroups = it },
+          label = { Text("Multicast Groups ที่เข้าร่วมรับ (คั่นด้วย ,)") },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+          value = inboundHttpPortText,
+          onValueChange = { inboundHttpPortText = it.filter { ch -> ch.isDigit() } },
+          label = { Text("พอร์ต HTTP รับข้อมูลเข้าจากภายนอก (0 = ปิด)") },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        val parsedHttpIn = inboundHttpPortText.toIntOrNull() ?: 0
+        if (parsedHttpIn > 0) {
+          Text(
+            "ช่องทางยิงเข้ามือถือทาง HTTP POST: http://$primaryIp:$parsedHttpIn/ingest",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.5.sp,
+            color = TacticalCyan,
+          )
+        }
+
+        HorizontalDivider(thickness = 1.dp, color = TacticalDivider)
+
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -322,14 +498,137 @@ fun MainScreen(
         ) {
           Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
-              "อ่านแฟ้มข้อมูล MIMS Ranger (lastKnownPositions.xml)",
+              "ดึงข้อมูลดิบอัตโนมัติจาก Local Router API",
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TacticalTextPrimary,
+            )
+            Text(
+              "ดึงทุกแพ็กเก็ตจากเครื่องนี้โดยไม่ต้องมีกล่องดำ",
+              fontSize = 11.sp,
+              color = TacticalTextSecondary,
+            )
+          }
+          Switch(
+            checked = enableLocalWayren8084,
+            colors = SwitchDefaults.colors(
+              checkedThumbColor = Color.White,
+              checkedTrackColor = TacticalGreenContainer,
+              uncheckedThumbColor = TacticalTextSecondary,
+              uncheckedTrackColor = TacticalPanelAlt,
+            ),
+            onCheckedChange = {
+              enableLocalWayren8084 = it
+              saveCurrentConfig(false)
+            },
+          )
+        }
+
+        if (enableLocalWayren8084) {
+          OutlinedTextField(
+            value = localWayrenBaseUrl,
+            onValueChange = { localWayrenBaseUrl = it },
+            label = { Text("Local Router Base URL (เช่น http://127.0.0.1:8084)") },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = wayrenChannelIds,
+            onValueChange = { wayrenChannelIds = it },
+            label = { Text("Channel IDs เพิ่มเติม (ถ้าว่าง = ค้นหาอัตโนมัติ)") },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+              "ฉีดข้อมูลที่รับเข้า (Downlink) ลงพอร์ตในเครื่อง",
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = TacticalTextPrimary,
+            )
+            Text(
+              "รับคำสั่งจาก HTTP-IN / UDP Reply / URL ดึงกลับ",
+              fontSize = 11.sp,
+              color = TacticalTextSecondary,
+            )
+          }
+          Switch(
+            checked = enableLocalRelay,
+            colors = SwitchDefaults.colors(
+              checkedThumbColor = Color.White,
+              checkedTrackColor = TacticalGreenContainer,
+              uncheckedThumbColor = TacticalTextSecondary,
+              uncheckedTrackColor = TacticalPanelAlt,
+            ),
+            onCheckedChange = {
+              enableLocalRelay = it
+              saveCurrentConfig(false)
+            },
+          )
+        }
+
+        if (enableLocalRelay) {
+          OutlinedTextField(
+            value = localRelayTarget,
+            onValueChange = { localRelayTarget = it },
+            label = { Text("ส่งต่อคำสั่งเข้าในเครื่องไปที่ UDP (IP:Port)") },
+            placeholder = { Text(ForwarderConfig.DEFAULT_LOCAL_RELAY_TARGET, color = TacticalTextSecondary) },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+
+        OutlinedTextField(
+          value = downlinkPollUrl,
+          onValueChange = { downlinkPollUrl = it },
+          label = { Text("URL ดึงข้อมูล/คำสั่งจากปลายทาง (HTTP GET ไม่บังคับ)") },
+          placeholder = { Text("เช่น http://58.8.217.249:8003/commands", color = TacticalTextSecondary) },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+          value = wayrenPollUrl,
+          onValueChange = { wayrenPollUrl = it },
+          label = { Text("URL ดึงพิกัด REST ภายนอกเพิ่มเติม (ไม่บังคับ)") },
+          singleLine = true,
+          colors = fieldColors,
+          shape = RoundedCornerShape(4.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        HorizontalDivider(thickness = 1.dp, color = TacticalDivider)
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+              "อ่านแฟ้มข้อมูล MIMS (lastKnownPositions.xml)",
               fontSize = 12.5.sp,
               fontWeight = FontWeight.SemiBold,
               color = TacticalTextPrimary,
             )
             Text(
               if (snapshot.hasStorageAccess) "สถานะสิทธิ์: อนุญาตเข้าถึงแฟ้มข้อมูลแล้ว"
-              else "สถานะสิทธิ์: ยังไม่ได้รับอนุญาตเข้าถึงโฟลเดอร์ MIMS Ranger",
+              else "สถานะสิทธิ์: ยังไม่ได้รับอนุญาตเข้าถึงแฟ้มข้อมูล",
               fontSize = 11.sp,
               color = if (snapshot.hasStorageAccess) TacticalGreen else TacticalAmber,
             )
@@ -344,7 +643,7 @@ fun MainScreen(
             ),
             onCheckedChange = {
               enableFileWatcher = it
-              saveCurrentConfig()
+              saveCurrentConfig(false)
             },
           )
         }
@@ -365,47 +664,28 @@ fun MainScreen(
               }
             },
           ) {
-            Text(
-              "กำหนดสิทธิ์เข้าถึงโฟลเดอร์ MIMS Ranger",
-              fontSize = 11.5.sp,
-              color = TacticalAmber,
-            )
+            Text("กำหนดสิทธิ์เข้าถึงโฟลเดอร์", fontSize = 11.5.sp, color = TacticalAmber)
           }
         }
 
-        HorizontalDivider(thickness = 1.dp, color = TacticalDivider)
-
-        // Screen Accessibility Reader row
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(
-              "อ่านพิกัดจากหน้าจอ MIMS อัตโนมัติ (MGRS / Lat-Lon)",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = TacticalTextPrimary,
-            )
-            Text(
-              when {
-                !snapshot.accessibilitySupported ->
-                  "สถานะโมดูล: ปิดใช้งานในรุ่น Standard (รองรับ Play Protect อัตโนมัติ)"
-                snapshot.hasAccessibilityAccess ->
-                  "สถานะสิทธิ์: เปิดใช้งาน MIMS Screen Position Reader แล้ว"
-                else ->
-                  "สถานะสิทธิ์: กรุณาเปิดสิทธิ์ Accessibility เพื่ออ่านหน้าจอ"
-              },
-              fontSize = 11.sp,
-              color = when {
-                !snapshot.accessibilitySupported -> TacticalTextSecondary
-                snapshot.hasAccessibilityAccess -> TacticalGreen
-                else -> TacticalAmber
-              },
-            )
-          }
-          if (snapshot.accessibilitySupported) {
+        if (snapshot.accessibilitySupported) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+              Text(
+                "อ่านพิกัดหน้าจอ (Accessibility)",
+                fontSize = 12.sp,
+                color = TacticalTextPrimary,
+              )
+              Text(
+                if (snapshot.hasAccessibilityAccess) "เปิดใช้งานแล้ว" else "ยังไม่ได้เปิดสิทธิ์",
+                fontSize = 11.sp,
+                color = if (snapshot.hasAccessibilityAccess) TacticalGreen else TacticalAmber,
+              )
+            }
             Switch(
               checked = enableScreenReader,
               colors = SwitchDefaults.colors(
@@ -416,45 +696,11 @@ fun MainScreen(
               ),
               onCheckedChange = {
                 enableScreenReader = it
-                saveCurrentConfig()
+                saveCurrentConfig(false)
               },
             )
           }
         }
-
-        if (snapshot.accessibilitySupported) {
-          OutlinedButton(
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(
-              1.dp,
-              if (snapshot.hasAccessibilityAccess) TacticalBorder else TacticalAmber,
-            ),
-            onClick = {
-              context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            },
-          ) {
-            Text(
-              if (snapshot.hasAccessibilityAccess) "ตั้งค่าสิทธิ์ Accessibility (เปิดใช้งานแล้ว)"
-              else "เปิดสิทธิ์ Accessibility เพื่ออ่านหน้าจอ MIMS",
-              fontSize = 11.5.sp,
-              color = if (snapshot.hasAccessibilityAccess) TacticalTextPrimary else TacticalAmber,
-            )
-          }
-        }
-
-        HorizontalDivider(thickness = 1.dp, color = TacticalDivider)
-
-        // Local 8084 / Wayren REST Poller + Diagnostic Scanner
-        OutlinedTextField(
-          value = wayrenPollUrl,
-          onValueChange = { wayrenPollUrl = it },
-          label = { Text("Wayren Local API Endpoint (HTTP JSON Port 8084)") },
-          placeholder = { Text("http://127.0.0.1:8084/api/v1/channel", color = TacticalTextSecondary) },
-          singleLine = true,
-          colors = fieldColors,
-          shape = RoundedCornerShape(4.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
 
         OutlinedButton(
           enabled = !scanning,
@@ -472,7 +718,7 @@ fun MainScreen(
           },
         ) {
           Text(
-            if (scanning) "กำลังตรวจสอบ Wayren API..." else "ตรวจสอบ Wayren API (8084/17070) และแฟ้ม MIMS",
+            if (scanning) "กำลังตรวจสอบพอร์ตและแฟ้มข้อมูล..." else "ตรวจสอบพอร์ตภายในเครื่อง (8084/17070) และแฟ้ม",
             fontSize = 12.sp,
             color = TacticalCyan,
           )
@@ -496,135 +742,30 @@ fun MainScreen(
         }
       }
 
-      // 4. Target Server Config Card
-      TacticalCard(title = "กำหนดค่าระบบปลายทาง (TARGET UPLINK CONFIG)") {
-        val chipColors = FilterChipDefaults.filterChipColors(
-          containerColor = TacticalPanelAlt,
-          labelColor = TacticalTextSecondary,
-          selectedContainerColor = TacticalGreenContainer,
-          selectedLabelColor = Color.White,
-        )
-        Row(
-          modifier = Modifier.horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          FilterChip(
-            selected = ingestUrl == ForwarderConfig.DEFAULT_INGEST_URL,
-            shape = RoundedCornerShape(4.dp),
-            colors = chipColors,
-            onClick = {
-              ingestUrl = ForwarderConfig.DEFAULT_INGEST_URL
-              saveCurrentConfig()
-            },
-            label = { Text("MAC LAN (99.1)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
-          )
-          FilterChip(
-            selected = ingestUrl == ForwarderConfig.USB_ADB_URL,
-            shape = RoundedCornerShape(4.dp),
-            colors = chipColors,
-            onClick = {
-              ingestUrl = ForwarderConfig.USB_ADB_URL
-              saveCurrentConfig()
-            },
-            label = { Text("USB ADB (127.0.0.1)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
-          )
-          FilterChip(
-            selected = ingestUrl == ForwarderConfig.MAC_WIFI_URL,
-            shape = RoundedCornerShape(4.dp),
-            colors = chipColors,
-            onClick = {
-              ingestUrl = ForwarderConfig.MAC_WIFI_URL
-              saveCurrentConfig()
-            },
-            label = { Text("MAC WI-FI (1.157)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
-          )
-          FilterChip(
-            selected = ingestUrl == ForwarderConfig.MAC_HOTSPOT_URL,
-            shape = RoundedCornerShape(4.dp),
-            colors = chipColors,
-            onClick = {
-              ingestUrl = ForwarderConfig.MAC_HOTSPOT_URL
-              saveCurrentConfig()
-            },
-            label = { Text("MAC WI-FI (168.74)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
-          )
-          FilterChip(
-            selected = ingestUrl == ForwarderConfig.COPV2_LOCAL_URL,
-            shape = RoundedCornerShape(4.dp),
-            colors = chipColors,
-            onClick = {
-              ingestUrl = ForwarderConfig.COPV2_LOCAL_URL
-              saveCurrentConfig()
-            },
-            label = { Text("COPv2 CORE (:8096)", fontSize = 11.sp, fontFamily = FontFamily.Monospace) },
-          )
-        }
-
-        OutlinedTextField(
-          value = ingestUrl,
-          onValueChange = { ingestUrl = it },
-          label = { Text("URL ปลายทาง (Ingest Endpoint)") },
-          singleLine = true,
-          colors = fieldColors,
-          shape = RoundedCornerShape(4.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-          OutlinedTextField(
-            value = deviceLabel,
-            onValueChange = { deviceLabel = it },
-            label = { Text("รหัสหน่วย / Device ID") },
-            singleLine = true,
-            colors = fieldColors,
-            shape = RoundedCornerShape(4.dp),
-            modifier = Modifier.weight(1f),
-          )
-          OutlinedTextField(
-            value = missionId,
-            onValueChange = { missionId = it },
-            label = { Text("รหัสภารกิจ (Mission ID)") },
-            singleLine = true,
-            colors = fieldColors,
-            shape = RoundedCornerShape(4.dp),
-            modifier = Modifier.weight(1f),
-          )
-        }
-        OutlinedTextField(
-          value = apiKey,
-          onValueChange = { apiKey = it },
-          label = { Text("รหัสยืนยันตัวตน (x-api-key)") },
-          singleLine = true,
-          colors = fieldColors,
-          shape = RoundedCornerShape(4.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            "สถานะ HTTP ล่าสุด: ${snapshot.lastHttpStatus}",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            color = TacticalTextSecondary,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-          )
-          OutlinedButton(
-            shape = RoundedCornerShape(4.dp),
+      // 4. Last Raw Packet + Decoded Tracks
+      TacticalCard(title = "ข้อมูลล่าสุดที่รับได้ (${snapshot.activeTracks.size} รายการที่ถอดรหัสแล้ว)") {
+        if (snapshot.lastRawPreview.isNotEmpty()) {
+          Surface(
+            color = TacticalPanelAlt,
             border = BorderStroke(1.dp, TacticalOlive),
-            onClick = { saveCurrentConfig() },
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier.fillMaxWidth(),
           ) {
-            Text("บันทึกค่ากำหนด", fontSize = 11.5.sp, color = TacticalTextPrimary)
+            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("LAST RAW FRAME:", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFA3E635))
+              Text(
+                snapshot.lastRawPreview,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.5.sp,
+                color = TacticalTextPrimary,
+              )
+            }
           }
         }
-      }
 
-      // 5. Active Tracks Card
-      TacticalCard(title = "บัญชีหน่วยและพิกัดที่ตรวจจับได้ (${snapshot.activeTracks.size} รายการ)") {
         if (snapshot.activeTracks.isEmpty()) {
           Text(
-            "ยังไม่มีข้อมูลพิกัดหน่วย — กรุณาเปิดระบบ MIMS Ranger แล้วกดปุ่มเริ่มการเชื่อมโยงด้านบน",
+            "ยังไม่มีข้อมูลพิกัด — ระบบจะส่งต่อข้อมูลดิบทั้งหมดให้อัตโนมัติทันทีที่มีแพ็กเก็ตเข้า",
             fontSize = 11.5.sp,
             color = TacticalTextSecondary,
           )
@@ -656,7 +797,7 @@ fun MainScreen(
         }
       }
 
-      // 6. System Event Log Card
+      // 5. System Event Log
       Card(
         colors = CardDefaults.cardColors(containerColor = TacticalHeader),
         border = BorderStroke(1.dp, TacticalBorder),
@@ -689,7 +830,7 @@ fun MainScreen(
           if (snapshot.logs.isEmpty()) {
             Text("ยังไม่มีรายการบันทึก", color = TacticalTextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
           } else {
-            snapshot.logs.take(25).forEach { log ->
+            snapshot.logs.take(30).forEach { log ->
               val color = when (log.level) {
                 "OK" -> TacticalGreen
                 "RX" -> TacticalCyan

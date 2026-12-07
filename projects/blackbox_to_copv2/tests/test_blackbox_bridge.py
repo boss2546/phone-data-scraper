@@ -302,7 +302,9 @@ class TestPacketParser(unittest.TestCase):
         t_bf = res_bf.tracks[0]
         self.assertEqual((t_bf.serial_number, t_bf.callsign, t_bf.display_name), ("Test02", "Test02", "Test02"))
         self.assertAlmostEqual(t_bf.latitude, 13.914233, places=6)
-        self.assertAlmostEqual(t_bf.altitude_m, 619.52, places=2)
+        # Official MIMS schema specifies `trackAltitude` in feet: 619.52 ft * 0.3048 = 188.83 m
+        self.assertAlmostEqual(t_bf.altitude_m, 188.83, places=2)
+        self.assertAlmostEqual(t_bf.extra.get("trackAltitudeFt"), 619.52, places=2)
         self.assertAlmostEqual(t_bf.heading_deg, 282.22, places=2)
 
         trk_data = json.dumps(
@@ -318,6 +320,7 @@ class TestPacketParser(unittest.TestCase):
                 "trackLatitude": 13.904365,
                 "trackLongitude": 100.415944,
                 "trackAltitude": 15.55,
+                "unitIpList": "192.168.168.10,172.20.10.3",
             }
         ).encode("utf-8")
         res_trk = parse_payload(trk_data)
@@ -327,6 +330,113 @@ class TestPacketParser(unittest.TestCase):
         self.assertEqual(t_trk.display_name, "Test01-Trk6 (by Test01)")
         self.assertEqual(t_trk.asset_domain, "AIR")
         self.assertEqual(t_trk.raw_type, "MIMS:TRK_DATA:SHAPU----------")
+        self.assertEqual(t_trk.extra.get("unitIpList"), ["192.168.168.10", "172.20.10.3"])
+
+    def test_official_mims_json_schemas_jm_tn_assoc_broadcast_freetext(self):
+        jm_pkt = json.dumps(
+            {
+                "action": "JM",
+                "id": "af80c15c-0621-4abe-b941-edc3bbd8c033",
+                "userBft": "f73fdc61-cb8f-370e-8d88-c439e7b17725",
+                "name": "ranger-JUMP1",
+                "jo": "ranger",
+                "jAt": 5,
+                "oAt": 2,
+                "ft": 300,
+                "ac": 45,
+                "jt": 0,
+                "jp": [{"x": 100.5, "y": 13.75, "z": 500.0}, {"x": 100.51, "y": 13.76, "z": 5500.0}],
+                "k": 40,
+                "noe": 4,
+                "sfa": 1,
+                "sfl": 1,
+                "wdim": 1,
+                "wdt": "2026-04-16T00:15Z",
+                "nonRangerOriginated": False,
+            }
+        ).encode("utf-8")
+        res_jm = parse_payload(jm_pkt)
+        ev_jm = res_jm.extra["mims_event"]
+        self.assertEqual(ev_jm["kind"], "JumpMaster")
+        self.assertEqual(ev_jm["guid"], "af80c15c-0621-4abe-b941-edc3bbd8c033")
+        self.assertEqual(ev_jm["name"], "ranger-JUMP1")
+        self.assertEqual(ev_jm["jump_type"], "HALO")
+        self.assertEqual(ev_jm["points_count"], 2)
+
+        tn_pkt = json.dumps(
+            {
+                "action": "TN_ASSOC",
+                "source": "a7dfe64a-08ab-481b-97e3-ca1d21f3f63d",
+                "track_name": "b5eac0f8-b583-4052-a06f-6c706b8e525d",
+                "assoc_tns": [{"tn_type": "Link-16", "tn_value": "00123"}],
+            }
+        ).encode("utf-8")
+        ev_tn = parse_payload(tn_pkt).extra["mims_event"]
+        self.assertEqual(ev_tn["action"], "TN_ASSOC")
+        self.assertEqual(ev_tn["track_name"], "b5eac0f8-b583-4052-a06f-6c706b8e525d")
+        self.assertEqual(ev_tn["assoc_tns"][0]["tn_value"], "00123")
+
+        ft_pkt = json.dumps(
+            {
+                "action": "FREE_TXT",
+                "messageFromName": "Alpha-1",
+                "messageFromTrackGuid": "d912c9f0-abb4-4e0b-a197-69cfbc91f4f0",
+                "messageToTrackGuids": ["30703FF4-F1F5-4697-B9D6-97807D97DC8E"],
+                "messageToChatName": "",
+                "messageTextMessage": "Broadcast check",
+                "messageMediaPaths": ["bb6cf542-a843-4fc2-9b46-e833cfe86c8a"],
+                "messageMediaPathsFilesNames": ["recon.jpg"],
+            }
+        ).encode("utf-8")
+        ev_ft = parse_payload(ft_pkt).extra["mims_event"]
+        self.assertTrue(ev_ft["is_broadcast"])
+        self.assertEqual(ev_ft["chat_name"], "Broadcast")
+        self.assertEqual(ev_ft["media_names"], ["recon.jpg"])
+
+    def test_scytalys_proto3_radio_unit_and_virtual_ptt_and_tcp_file(self):
+        import struct
+
+        def _ld(fnum: int, b: bytes) -> bytes:
+            return bytes([(fnum << 3) | 2, len(b)]) + b
+
+        def _vi(fnum: int, val: int) -> bytes:
+            return bytes([(fnum << 3) | 0, val])
+
+        def _db(fnum: int, val: float) -> bytes:
+            return bytes([(fnum << 3) | 1]) + struct.pack("<d", val)
+
+        base_info = _ld(1, b"RadioUnitMessageApi") + _ld(2, b"11111111-2222-3333-4444-555555555555") + _ld(7, _ld(1, b"11111111-2222-3333-4444-555555555555") + _ld(2, b"RANGER-1"))
+        ru_id = _ld(1, b"11111111-2222-3333-4444-555555555555") + _ld(2, b"RANGER-1")
+        nb_id = _ld(1, b"66666666-7777-8888-9999-000000000000") + _ld(2, b"GR-2")
+        snr_metric = _ld(1, _db(1, 74.5))
+        nb_pos = _db(1, 13.9135) + _db(2, 100.4521)
+        nb = _ld(1, nb_id) + _ld(3, b"192.168.168.12") + _ld(5, snr_metric) + _ld(6, nb_pos) + _vi(9, 0) + _vi(10, 0)
+        proto3_pkt = _ld(1, base_info) + _ld(2, ru_id) + _ld(3, b"192.168.168.10") + _vi(4, 0) + _ld(5, nb)
+
+        res_p3 = parse_payload(proto3_pkt, source_hint="BB-RADIO")
+        self.assertEqual(res_p3.fmt, "mims_proto3")
+        ev_p3 = res_p3.extra["mims_event"]
+        self.assertEqual(ev_p3["kind"], "RadioStatus")
+        self.assertEqual(ev_p3["source_radio"], "MPU5")
+        self.assertEqual(ev_p3["neighbors"][0]["neighborLinkQualityStatus"], "GOOD")
+        self.assertEqual(ev_p3["neighbors"][0]["metrics"][0]["overall"], 74.5)
+        self.assertEqual(len(res_p3.tracks), 1)
+        self.assertAlmostEqual(res_p3.tracks[0].latitude, 13.9135, places=4)
+
+        # Virtual PTT RTP packet: V=2, PT=112, SSRC=0x6d696d73 ('mims')
+        rtp_hdr = struct.pack(">BBHII", 0x80, 0x80 | 112, 42, 1600, 0x6D696D73) + b"\xaa\xbb\xcc\xdd"
+        res_ptt = parse_payload(rtp_hdr, source_hint="192.168.168.10")
+        self.assertEqual(res_ptt.fmt, "virtual_ptt_rtp")
+        self.assertEqual(res_ptt.extra["mims_event"]["sequence"], 42)
+
+        # TCP:43594 File Transfer (1003 | total_len | 36B GUID | JPEG payload)
+        guid_b = b"e546868c-47cc-465b-aa2a-0f0a129adbcf"
+        jpg_b = b"\xff\xd8\xff\xe0TESTJPEGDATA"
+        tcp_file = struct.pack(">II", 1003, len(jpg_b)) + guid_b + jpg_b
+        res_file = parse_payload(tcp_file)
+        self.assertEqual(res_file.fmt, "mims_file")
+        self.assertEqual(res_file.extra["file_transfer"]["mime_type"], "image/jpeg")
+        self.assertEqual(res_file.extra["file_transfer"]["guid"], guid_b.decode())
 
 
 class TestEndToEndBridge(unittest.TestCase):
@@ -451,6 +561,497 @@ class TestEndToEndBridge(unittest.TestCase):
                 dl = client.get(fmeta["url"])
                 self.assertEqual(dl.status_code, 200)
                 self.assertEqual(dl.content, jpeg_fake)
+
+                # Verify checklist & Dev exports (untruncated raw + pure Original JSON without COPv2)
+                chk = {item["key"]: item for item in full_status["function_checklist"]}
+                self.assertTrue(chk["freetext"]["captured"])
+                self.assertTrue(chk["alert"]["captured"])
+                self.assertTrue(chk["file"]["captured"])
+
+                raw_exp = client.get("/api/export/raw?include_sync=1")
+                self.assertEqual(raw_exp.status_code, 200)
+                raw_lines = [json.loads(line) for line in raw_exp.text.strip().splitlines()]
+                self.assertGreaterEqual(len(raw_lines), 4)
+                # Ensure no COPv2 clutter inside raw wire lines and raw_hex is complete
+                for rl in raw_lines:
+                    self.assertNotIn("copv2_positions", rl)
+                    self.assertEqual(len(bytes.fromhex(rl["raw_hex"])), rl["size_bytes"])
+
+                orig_exp = client.get("/api/export/original-json")
+                self.assertEqual(orig_exp.status_code, 200)
+                orig_items = orig_exp.json()
+                self.assertTrue(any((it.get("original") or {}).get("action") == "FREE_TXT" for it in orig_items))
+                for it in orig_items:
+                    self.assertNotIn("copv2_positions", it)
+
+    def test_wayren_repeated_points_new_domains_and_large_raw_record(self):
+        import struct
+
+        def varint(n: int) -> bytes:
+            out = bytearray()
+            while True:
+                b = n & 0x7F
+                n >>= 7
+                if n:
+                    out.append(b | 0x80)
+                else:
+                    out.append(b)
+                    break
+            return bytes(out)
+
+        def f_bytes(fnum: int, data: bytes) -> bytes:
+            return varint((fnum << 3) | 2) + varint(len(data)) + data
+
+        def f_double(fnum: int, val: float) -> bytes:
+            return varint((fnum << 3) | 1) + struct.pack("<d", val)
+
+        def f_varint(fnum: int, val: int) -> bytes:
+            return varint((fnum << 3) | 0) + varint(val)
+
+        # Build ShapeDomain with 3 repeated polygon points in f2.f14
+        pts = [
+            f_double(1, 13.7501) + f_double(2, 100.5001),
+            f_double(1, 13.7511) + f_double(2, 100.5011),
+            f_double(1, 13.7521) + f_double(2, 100.5021),
+        ]
+        shape_body = (
+            f_bytes(8, f_bytes(1, b"11111111-2222-3333-4444-555555555555") + f_bytes(2, "โซนทดสอบ".encode("utf-8")))
+            + f_varint(12, 3)
+            + b"".join(f_bytes(14, p) for p in pts)
+            + f_bytes(20, "พื้นที่ A".encode("utf-8"))
+        )
+        shape_env = f_bytes(1, b"ShapeDomain") + f_bytes(2, shape_body)
+        shape_res = parse_payload(shape_env, source_hint="UDP:14000")
+        self.assertEqual(shape_res.fmt, "wayren_domain")
+        orig_shape = shape_res.extra["original"]
+        self.assertEqual(orig_shape["shapeAlias"], "พื้นที่ A")
+        self.assertEqual(len(orig_shape["shapePointsArray"]), 3)
+        self.assertAlmostEqual(orig_shape["shapePointsArray"][0]["latitude"], 13.7501, places=4)
+        self.assertAlmostEqual(orig_shape["shapePointsArray"][2]["longitude"], 100.5021, places=4)
+
+        # Verify LiveStreamDomain decodes into pure Original JSON
+        ls_body = f_bytes(8, b"aaaa-bbbb") + f_bytes(9, b"rtsp://192.168.99.20:8554/cam1") + f_bytes(10, b"DroneCam") + f_varint(13, 1)
+        ls_env = f_bytes(1, b"LiveStreamDomain") + f_bytes(2, ls_body)
+        ls_res = parse_payload(ls_env, source_hint="UDP:14000")
+        self.assertEqual(ls_res.extra["original"]["url"], "rtsp://192.168.99.20:8554/cam1")
+        self.assertEqual(ls_res.extra["original"]["urlName"], "DroneCam")
+        self.assertEqual(ls_res.extra["mims_event"]["action"], "LIVE_STREAM")
+
+        # Verify >2048B JSON packet is NOT truncated in raw_wire_YYYYMMDD.jsonl
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CaptureStore(captures_dir=Path(tmp))
+            big_json = json.dumps({"action": "AREA_RX", "areaName": "BigPoly", "areaPoints": [{"x": 13.7 + i * 0.001, "y": 100.5} for i in range(120)]}).encode("utf-8")
+            self.assertGreater(len(big_json), 2500)
+            store.record_packet("udp", 43210, "192.168.99.10", 43210, big_json)
+            recs = store.read_export_records()
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(len(bytes.fromhex(recs[0]["raw_hex"])), len(big_json))
+            self.assertEqual(len(recs[0]["original"]["areaPoints"]), 120)
+
+    def test_crypto_key_gate_blocks_without_key_and_unlocks_live(self):
+        from fastapi.testclient import TestClient
+        from src.services.crypto_service import encrypt_packet_envelope
+
+        payload = json.dumps(
+            {
+                "action": "TRK_DATA",
+                "guid": "enc-unit-1",
+                "callsign": "SECRET-ALPHA",
+                "latitude": 13.8888,
+                "longitude": 100.4444,
+            }
+        ).encode("utf-8")
+        cipher_pkt = encrypt_packet_envelope(payload, "1234")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CaptureStore(captures_dir=Path(tmp))
+            app = create_app(enable_listeners=False, store=store)
+            client = TestClient(app)
+
+            # 1) Without key -> MUST be locked and unreadable
+            locked_entry = store.record_packet("udp", 43210, "127.0.0.1", 50000, cipher_pkt)
+            self.assertEqual(locked_entry["format"], "encrypted_locked")
+            self.assertEqual(locked_entry["crypto_status"], "encrypted_locked")
+            self.assertEqual(locked_entry["parsed_tracks_count"], 0)
+            self.assertEqual(store.get_active_tracks(), [])
+
+            # 2) Wrong key -> STILL locked and unreadable
+            res_wrong = client.post("/api/crypto/key", json={"key": "0000"})
+            self.assertEqual(res_wrong.status_code, 200)
+            st_wrong = client.get("/api/status").json()
+            self.assertEqual(st_wrong["active_tracks"], [])
+            self.assertEqual(st_wrong["crypto_status"]["counts"]["locked"], 1)
+            self.assertEqual(st_wrong["crypto_status"]["counts"]["decrypted"], 0)
+
+            # 3) Correct key -> Immediately unlocks buffered packet
+            res_ok = client.post("/api/crypto/key", json={"key": "1234"})
+            self.assertEqual(res_ok.status_code, 200)
+            st_ok = client.get("/api/status").json()
+            self.assertEqual(st_ok["crypto_status"]["has_key"], True)
+            self.assertEqual(st_ok["crypto_status"]["counts"]["decrypted"], 1)
+            self.assertEqual(st_ok["crypto_status"]["counts"]["locked"], 0)
+            self.assertEqual(len(st_ok["active_tracks"]), 1)
+            self.assertEqual(st_ok["active_tracks"][0]["callsign"], "SECRET-ALPHA")
+            self.assertAlmostEqual(st_ok["active_tracks"][0]["latitude"], 13.8888, places=4)
+
+            # 4) Clear key -> Immediately locks again
+            res_clr = client.delete("/api/crypto/key")
+            self.assertEqual(res_clr.status_code, 200)
+            st_clr = client.get("/api/status").json()
+            self.assertEqual(st_clr["crypto_status"]["has_key"], False)
+            self.assertEqual(st_clr["active_tracks"], [])
+            self.assertEqual(st_clr["crypto_status"]["counts"]["locked"], 1)
+
+    def test_udp_relay_two_way_forwarding(self):
+        from src.services.udp_relay import LanWifiUdpRelay
+
+        rx_a = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        rx_a.bind(("127.0.0.1", 0))
+        port_rx = rx_a.getsockname()[1]
+        rx_a.settimeout(2.0)
+
+        relay = LanWifiUdpRelay()
+        st = relay.configure(
+            enabled=True,
+            peer_a_ip="127.0.0.1",
+            iface_a_ip="127.0.0.1",
+            peer_b_ip="127.0.0.1",
+            iface_b_ip="127.0.0.1",
+            port=port_rx,
+        )
+        self.assertTrue(st["enabled"])
+        try:
+            relay.maybe_relay(port_rx, "127.0.0.1", b"from_peer_a")
+            data, _ = rx_a.recvfrom(1024)
+            self.assertEqual(data, b"from_peer_a")
+            self.assertEqual(relay.get_status()["a_to_b_pkts"], 1)
+
+            # Unrelated IP or wrong port must NOT be relayed
+            relay.maybe_relay(port_rx, "192.0.2.99", b"ignore_me")
+            relay.maybe_relay(port_rx + 1, "127.0.0.1", b"ignore_port")
+            self.assertEqual(relay.get_status()["a_to_b_pkts"], 1)
+
+            # Simulate closed/stale outbound socket; relay must auto-rebuild and clear errors
+            relay._sock_b.close()
+            relay.maybe_relay(port_rx, "127.0.0.1", b"recovered_after_drop")
+            data2, _ = rx_a.recvfrom(1024)
+            self.assertEqual(data2, b"recovered_after_drop")
+            self.assertEqual(relay.get_status()["a_to_b_pkts"], 2)
+            self.assertIsNone(relay.get_status()["last_error"])
+        finally:
+            relay.close()
+            rx_a.close()
+
+    def test_wayren_rest_poller_parses_and_ingests(self):
+        import struct
+        from src.services.wayren_rest_poller import WayrenRestPoller, parse_wayren_rest_messages
+
+        lat_lon_sub = b"\x09" + struct.pack("<d", 13.7563) + b"\x11" + struct.pack("<d", 100.5018)
+        pos_block = bytes([0x6A, len(lat_lon_sub)]) + lat_lon_sub
+        uuid_block = b"\x4a\x26\x0a\x24" + b"780f0ce0-c4a7-3b6d-a2e7-2f8194628c34"
+        inner = uuid_block + pos_block
+        gps_pkt = b"\x0a\x0fBlueforceDomain\x12" + bytes([len(inner)]) + inner
+
+        channel_id = "3883177442805791130"
+        sample_msgs = [
+            {
+                "header": {"channel": channel_id},
+                "metadata": {"receive_num": "74"},
+                "data": list(gps_pkt),
+            },
+            {
+                "header": {"channel": channel_id},
+                "metadata": {"receive_num": "75"},
+                "data": list(gps_pkt),
+            },
+            {
+                "header": {"channel": "9999999"},
+                "metadata": {"receive_num": "76"},
+                "data": list(gps_pkt),
+            },
+        ]
+
+        # 1. Pure parser respects channel filter & after_receive_num cursor
+        parsed = parse_wayren_rest_messages(sample_msgs, channel_id=channel_id, after_receive_num=74)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0][0], 75)
+        self.assertEqual(parsed[0][1], gps_pkt)
+
+        # 2. Live HTTPServer stub for /api/v1/ping and /api/v1/message
+        from urllib.parse import parse_qs, urlparse
+
+        stub_state = {"msgs": list(sample_msgs[:2])}
+
+        class WayrenStubHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.startswith("/api/v1/ping"):
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"pong")
+                    return
+                if self.path.startswith("/api/v1/message"):
+                    qs = parse_qs(urlparse(self.path).query)
+                    items = list(stub_state["msgs"])
+                    if "min_receive_num" in qs:
+                        min_r = int(qs["min_receive_num"][0])
+                        items = [m for m in items if int(m["metadata"]["receive_num"]) >= min_r]
+                    if "limit" in qs:
+                        lim = int(qs["limit"][0])
+                        items = items[-lim:]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(items).encode("utf-8"))
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, format, *args):
+                return
+
+        stub_server = HTTPServer(("127.0.0.1", 0), WayrenStubHandler)
+        stub_port = stub_server.server_address[1]
+        stub_thread = threading.Thread(target=stub_server.serve_forever, daemon=True)
+        stub_thread.start()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = CaptureStore(captures_dir=Path(tmpdir))
+            poller = WayrenRestPoller(
+                on_message=lambda host, port, payload: store.record_packet(
+                    "REST",
+                    port,
+                    host,
+                    port,
+                    payload,
+                )
+            )
+            try:
+                poller.configure(enabled=False, host="127.0.0.1", port=stub_port, channels=[channel_id], interval_sec=1.0)
+                first_count = poller.poll_once()
+                self.assertEqual(first_count, 2)
+                # Repeating poll_once with identical receive_num <= 75 must skip duplicates
+                second_count = poller.poll_once()
+                self.assertEqual(second_count, 0)
+
+                status = poller.get_status()
+                self.assertEqual(status["messages_pulled"], 2)
+                self.assertEqual(status["last_receive_num"], 75)
+
+                # Simulate phone app restart where Wayren resets receive_num back to 1
+                stub_state["msgs"] = [
+                    {
+                        "header": {"channel": channel_id},
+                        "metadata": {"receive_num": "1"},
+                        "data": list(gps_pkt),
+                    }
+                ]
+                third_count = poller.poll_once()
+                self.assertEqual(third_count, 1)
+                self.assertEqual(poller.get_status()["last_receive_num"], 1)
+
+                summary = store.get_two_device_summary(peer_b_ip="127.0.0.1")
+                self.assertGreaterEqual(summary["receiver"]["decrypted_http_pkts"], 3)
+                self.assertEqual(summary["receiver"]["latest_decrypted"]["transport"], "REST")
+                self.assertEqual(summary["receiver"]["latest_decrypted"]["format"], "wayren_domain")
+
+                # 3. Verify FastAPI /api/wayren-rest/* endpoints
+                stub_state["msgs"] = list(sample_msgs[:2])
+                app = create_app(enable_listeners=False, store=store)
+                with TestClient(app) as client:
+                    cfg_resp = client.post(
+                        "/api/wayren-rest/config",
+                        json={"enabled": True, "host": "127.0.0.1", "port": stub_port, "channels": [channel_id], "interval_sec": 0.5},
+                    )
+                    self.assertEqual(cfg_resp.status_code, 200)
+                    deadline = time.time() + 2.5
+                    rest_st = {}
+                    while time.time() < deadline:
+                        rest_st = client.get("/api/wayren-rest/status").json()
+                        if rest_st.get("messages_pulled", 0) >= 2:
+                            break
+                        time.sleep(0.05)
+                    self.assertTrue(rest_st["enabled"])
+                    self.assertIsNotNone(rest_st["last_ok_at"])
+                    self.assertIsNone(rest_st["last_error"])
+                    self.assertGreaterEqual(rest_st["messages_pulled"], 2)
+                    client.post("/api/wayren-rest/config", json={"enabled": False})
+            finally:
+                poller.close()
+                stub_server.shutdown()
+                stub_server.server_close()
+
+    def test_entity_aging_biometrics_ttl_and_new_api_endpoints(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = CaptureStore(captures_dir=Path(tmpdir))
+            store.configure_aging(bft_aging_sec=10, track_aging_sec=10)
+
+            # Record a BFT IU, a non-IU Track, and a Biometrics packet
+            bft = json.dumps(
+                {
+                    "action": "BLUE_FRC",
+                    "trackGuid": "aaaaaaaa-1111-2222-3333-444444444444",
+                    "trackName": "RANGER-BFT",
+                    "trackLatitude": 13.75,
+                    "trackLongitude": 100.50,
+                    "trackIU": True,
+                }
+            ).encode("utf-8")
+            trk = json.dumps(
+                {
+                    "action": "TRK_DATA",
+                    "trackGuid": "bbbbbbbb-1111-2222-3333-444444444444",
+                    "trackName": "TGT-01",
+                    "trackLatitude": 13.76,
+                    "trackLongitude": 100.51,
+                    "trackIU": False,
+                }
+            ).encode("utf-8")
+            bio = json.dumps(
+                {
+                    "action": "BIOMETRICS",
+                    "ownerGuid": "aaaaaaaa-1111-2222-3333-444444444444",
+                    "sensorName": "BIO-SENSOR-1",
+                    "heartRateVal": 78,
+                    "bloodOxygenPercentage": 98,
+                }
+            ).encode("utf-8")
+
+            store.record_packet("udp", 43210, "192.168.168.10", 50000, bft)
+            store.record_packet("udp", 43210, "192.168.168.10", 50000, trk)
+            store.record_packet("udp", 43210, "192.168.168.10", 50000, bio)
+
+            now_m = time.monotonic()
+            active_now = store.get_active_tracks(now_monotonic=now_m)
+            self.assertEqual(len(active_now), 2)
+            self.assertEqual(len(store.get_biometrics_feed(now_monotonic=now_m)), 1)
+
+            # Advance +15s: Track expires (>10s), IU becomes LOST with Last Known Position, Biometrics still alive (<20s)
+            after_15 = store.get_active_tracks(now_monotonic=now_m + 15.0)
+            self.assertEqual(len(after_15), 1)
+            self.assertEqual(after_15[0]["callsign"], "RANGER-BFT")
+            self.assertEqual(after_15[0]["entityStatus"], "LOST")
+            self.assertTrue(after_15[0]["lastKnownPosition"])
+            self.assertEqual(len(store.get_biometrics_feed(now_monotonic=now_m + 15.0)), 1)
+
+            # Advance +25s: Biometrics strictly expires after ICD 20s limit
+            self.assertEqual(len(store.get_biometrics_feed(now_monotonic=now_m + 25.0)), 0)
+
+            # BFT_RX_EXIT moves IU to EXITED
+            exit_pkt = json.dumps({"action": "BFT_RX_EXIT", "trackGuid": "aaaaaaaa-1111-2222-3333-444444444444"}).encode("utf-8")
+            store.record_packet("udp", 43210, "192.168.168.10", 50000, exit_pkt)
+            after_exit = store.get_active_tracks(now_monotonic=now_m + 15.0)
+            self.assertEqual(after_exit[0]["entityStatus"], "EXITED")
+
+            # Verify FastAPI endpoints (/api/aging/config, /api/network/diagnostics, /api/v1/tracking/snapshot)
+            app = create_app(enable_listeners=False, store=store)
+            with TestClient(app) as client:
+                ag = client.post("/api/aging/config", json={"bft_aging_sec": 45, "track_aging_sec": 30})
+                self.assertEqual(ag.status_code, 200)
+                self.assertEqual(ag.json()["bft_aging_sec"], 45)
+                self.assertEqual(ag.json()["biometrics_aging_sec"], 20)
+
+                diag = client.get("/api/network/diagnostics")
+                self.assertEqual(diag.status_code, 200)
+                self.assertIn("interfaces", diag.json())
+                self.assertIn("subnet_overlaps", diag.json())
+
+                snap = client.get("/api/v1/tracking/snapshot")
+                self.assertEqual(snap.status_code, 200)
+                self.assertIn("positions", snap.json())
+
+                st = client.get("/api/status").json()
+                for key in ("network_diagnostics", "aging_config", "biometrics_feed", "radio_status_feed", "ptt_feed", "tactical_overlays"):
+                    self.assertIn(key, st)
+
+    def test_icd_chat_vs_broadcast_file_tn_assoc_overlays_and_proto3_framing(self):
+        import struct
+
+        def _ld(fnum: int, b: bytes) -> bytes:
+            return bytes([(fnum << 3) | 2, len(b)]) + b
+
+        # 1. Verify length-prefixed (>I) Distributed FileBroadcastMessageApi w/ IPFS CID & AlertMessageApi
+        base_file = _ld(1, b"FileBroadcastMessageApi") + _ld(2, b"12121212-3434-5656-7878-909090909090")
+        fid = _ld(2, b"12121212-3434-5656-7878-909090909090") + _ld(3, b"map.png")
+        raw_pb = _ld(1, base_file) + _ld(2, fid) + _ld(6, b"bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi")
+        framed_pb = struct.pack(">I", len(raw_pb)) + raw_pb
+        res_f = parse_payload(framed_pb)
+        self.assertEqual(res_f.fmt, "mims_proto3")
+        self.assertEqual(res_f.extra["mims_event"]["kind"], "FileBroadcast")
+        self.assertTrue(str(res_f.extra["mims_event"]["cid"]).startswith("bafybei"))
+
+        # 2. Verify Store: Chat vs Broadcast file scope (ICD REQ_6), TN_ASSOC live merge, Track Quality `tq`, and Overlay Aging
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = CaptureStore(captures_dir=Path(tmpdir))
+            store.configure_aging(route_aging_sec=2, shape_aging_sec=10)
+
+            chat_msg = json.dumps({
+                "action": "FREE_TXT",
+                "messageFromName": "Alpha",
+                "messageToChatName": "AlphaTeam",
+                "messageTextMessage": "Map image attached",
+                "messageMediaPaths": ["aaaaaaaa-bbbb-cccc-dddd-111111111111"],
+            }).encode("utf-8")
+            store.record_packet("udp", 43210, "192.168.168.10", 50000, chat_msg)
+
+            jpg_bytes = b"\xff\xd8\xff\xe0MOCKJPEG"
+            chat_file = struct.pack(">II", 1003, len(jpg_bytes)) + b"aaaaaaaa-bbbb-cccc-dddd-111111111111" + jpg_bytes
+            bcast_file = struct.pack(">II", 1003, len(jpg_bytes)) + b"ffffffff-0000-0000-0000-999999999999" + jpg_bytes
+            store.record_packet("tcp", 43594, "192.168.168.10", 50001, chat_file)
+            store.record_packet("tcp", 43594, "192.168.168.10", 50002, bcast_file)
+
+            files = store.get_files()
+            self.assertEqual(files[1]["file_scope"], "chat")
+            self.assertEqual(files[1]["chat_name"], "AlphaTeam")
+            self.assertEqual(files[0]["file_scope"], "broadcast")
+
+            # Track Quality `tq` + live TN_ASSOC attachment
+            trk_msg = json.dumps({
+                "action": "TRK_DATA",
+                "trackGuid": "cccccccc-1111-2222-3333-444444444444",
+                "trackName": "HOSTILE-09",
+                "trackLatitude": 13.80,
+                "trackLongitude": 100.40,
+                "tq": 92,
+            }).encode("utf-8")
+            tn_msg = json.dumps({
+                "action": "TN_ASSOC",
+                "source": "a7dfe64a-08ab-481b-97e3-ca1d21f3f63d",
+                "track_name": "cccccccc-1111-2222-3333-444444444444",
+                "assoc_tns": [{"tn_type": "Link-16", "tn_value": "00777"}],
+            }).encode("utf-8")
+            store.record_packet("udp", 43210, "192.168.168.10", 50003, trk_msg)
+            store.record_packet("udp", 43210, "192.168.168.10", 50004, tn_msg)
+            trk = store.get_active_tracks()[0]
+            self.assertEqual(trk["tq"], 92)
+            self.assertEqual(trk["assoc_tns"][0]["tn_value"], "00777")
+
+            # Stateful Overlays + Delete + Aging
+            area_msg = json.dumps({
+                "action": "AREA_RX",
+                "areaGuid": "dddddddd-1111-2222-3333-444444444444",
+                "areaName": "LZ-Bravo",
+                "areaPoints": [],
+            }).encode("utf-8")
+            route_msg = json.dumps({
+                "action": "ROUTE_RX",
+                "routeGuid": "eeeeeeee-1111-2222-3333-444444444444",
+                "routeName": "Exfil-1",
+                "routeWaypoints": [{"x": 100.5, "y": 13.7, "z": 10}],
+                "routeVehicleType": 2,
+            }).encode("utf-8")
+            store.record_packet("udp", 43210, "192.168.168.10", 50005, area_msg)
+            store.record_packet("udp", 43210, "192.168.168.10", 50006, route_msg)
+            now_m = time.monotonic()
+            self.assertEqual(len(store.get_tactical_overlays(now_monotonic=now_m)), 2)
+            # Route expires after route_aging_sec=2s while Area (shape_aging_sec=10s) remains
+            ov_5s = store.get_tactical_overlays(now_monotonic=now_m + 5.0)
+            self.assertEqual(len(ov_5s), 1)
+            self.assertEqual(ov_5s[0]["kind"], "Shape/Area")
+            # Explicit AREA_DEL deletes immediately
+            store.record_packet("udp", 43210, "192.168.168.10", 50007, json.dumps({
+                "action": "AREA_DEL", "areaGuid": "dddddddd-1111-2222-3333-444444444444"
+            }).encode("utf-8"))
+            self.assertEqual(len(store.get_tactical_overlays(now_monotonic=now_m + 5.0)), 0)
 
 
 if __name__ == "__main__":

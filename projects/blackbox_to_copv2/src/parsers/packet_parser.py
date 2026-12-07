@@ -12,6 +12,15 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 COT_SENTINEL = 9_999_990.0
+FEET_TO_METERS = 0.3048
+BROADCAST_CHAT_GUID = "30703FF4-F1F5-4697-B9D6-97807D97DC8E"
+VIRTUAL_PTT_PAYLOAD_TYPE = 112
+VIRTUAL_PTT_SSRC = 0x6D696D73  # ASCII "mims"
+VEHICLE_TYPE_MAP = {0: "UNSPECIFIED", 1: "VEHICLE", 2: "WALK"}
+JUMP_TYPE_MAP = {0: "HALO", 1: "HAHO"}
+RADIO_LINK_QUALITY_MAP = {0: "GOOD", 1: "FAIR", 2: "POOR", 3: "NO_SIGNAL", 4: "UNKNOWN"}
+RADIO_STATUS_MAP = {0: "ACTIVE", 1: "LOST", 2: "DISCONNECTED", 3: "STATUS_UNKNOWN"}
+RADIO_SOURCE_MAP = {0: "MPU5", 1: "CREO", 2: "UNKNOWN_RADIO"}
 COT_EVENT_RE = re.compile(r"<event\b[^>]*>.*?</event>", re.DOTALL | re.IGNORECASE)
 NMEA_SENTENCE_RE = re.compile(r"\$[A-Z]{2}(?:GGA|RMC)[^\r\n]*")
 WAYREN_DOMAIN_RE = re.compile(rb"\x0a(.)([A-Za-z][A-Za-z0-9]{2,30}Domain)")
@@ -291,10 +300,64 @@ def _parse_json_obj(obj: Dict[str, Any], default_serial: str) -> Optional[Parsed
         guid = str(_first_present(obj, ("trackGuid",), "")).strip()
         remarks = f"MIMS {action}" + (f" by {originator}" if originator else "") + (f" [{guid[:8]}]" if guid else "")
 
-    alt = _safe_float(_first_present(obj, ("altitudeM", "altitude_m", "altitude", "alt", "hae", "trackAltitude")))
+    # MIMS JSON `trackAltitude` is specified in feet per official ICD schema; meter keys take precedence.
+    alt_m = _safe_float(_first_present(obj, ("altitudeM", "altitude_m", "altitude", "alt", "hae")))
+    alt_ft = _safe_float(obj.get("trackAltitude"))
+    if alt_m is not None:
+        alt: Optional[float] = alt_m
+    elif alt_ft is not None:
+        alt = alt_ft * FEET_TO_METERS
+    else:
+        alt = None
+
     spd = _safe_float(_first_present(obj, ("speedKph", "speed_kph", "speed", "spd", "trackSpeed")))
     hdg = _safe_float(_first_present(obj, ("headingDeg", "heading_deg", "heading", "course", "hdg", "trackBearing")))
     acc = _safe_float(_first_present(obj, ("accuracyM", "accuracy_m", "accuracy", "ce")))
+
+    raw_ips = obj.get("unitIpList")
+    unit_ips: List[str] = []
+    if isinstance(raw_ips, str):
+        unit_ips = [ip.strip() for ip in raw_ips.split(",") if ip.strip()]
+    elif isinstance(raw_ips, list):
+        unit_ips = [str(ip).strip() for ip in raw_ips if str(ip).strip()]
+
+    img_guids = obj.get("trackRelatedImageGuids")
+    if not img_guids and obj.get("trackRelatedImageGuid"):
+        img_guids = [str(obj["trackRelatedImageGuid"])]
+
+    track_extra: Dict[str, Any] = {}
+    if action:
+        track_extra["action"] = action
+    if obj.get("trackGuid"):
+        track_extra["guid"] = str(obj["trackGuid"])
+    if "trackIU" in obj:
+        track_extra["trackIU"] = bool(obj.get("trackIU"))
+    if "tactMode" in obj and obj.get("tactMode") is not None:
+        track_extra["tactMode"] = obj.get("tactMode")
+    if "tq" in obj and obj.get("tq") is not None:
+        track_extra["tq"] = obj.get("tq")
+    if obj.get("missionName"):
+        track_extra["missionName"] = str(obj["missionName"])
+    if "missionType" in obj and obj.get("missionType") is not None:
+        track_extra["missionType"] = obj.get("missionType")
+    if obj.get("missionCountryName"):
+        track_extra["missionCountryName"] = str(obj["missionCountryName"])
+    if "nonRangerOriginated" in obj:
+        track_extra["nonRangerOriginated"] = bool(obj.get("nonRangerOriginated"))
+    if originator:
+        track_extra["originator"] = originator
+    if sidc:
+        track_extra["sidc"] = sidc
+    if obj.get("trackLiveStreamUri"):
+        track_extra["liveStreamUri"] = str(obj["trackLiveStreamUri"])
+    if unit_ips:
+        track_extra["unitIpList"] = unit_ips
+    if obj.get("assoc_tns"):
+        track_extra["assoc_tns"] = obj.get("assoc_tns")
+    if img_guids:
+        track_extra["relatedImageGuids"] = img_guids
+    if alt_ft is not None:
+        track_extra["trackAltitudeFt"] = round(alt_ft, 2)
 
     return ParsedTrack(
         serial_number=serial,
@@ -312,6 +375,7 @@ def _parse_json_obj(obj: Dict[str, Any], default_serial: str) -> Optional[Parsed
         recorded_at=_format_recorded_at(_first_present(obj, ("recordedAt", "timestamp", "time", "trackUpdatedAt"))),
         raw_type=raw_type,
         remarks=remarks,
+        extra=track_extra,
     )
 
 
@@ -326,49 +390,78 @@ def _extract_mims_json_event(obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "action": action,
             "guid": obj.get("areaGuid"),
             "name": obj.get("areaAlias") or obj.get("areaName"),
-            "originator": obj.get("shapeOriginator"),
+            "originator": _first_present(obj, ("originator", "areaOriginator", "shapeOriginator")),
+            "area_type": obj.get("areaType"),
             "lat": _safe_float(obj.get("areaLatitude")),
             "lon": _safe_float(obj.get("areaLongitude")),
+            "altitude_m": _safe_float(obj.get("areaAltitude")),
+            "height_m": _safe_float(obj.get("areaHeight")),
             "radius": _safe_float(obj.get("areaRadius")),
+            "area_sqm": _safe_float(obj.get("areaArea")),
+            "restricted": bool(obj.get("areaRestricted", False)),
             "points_count": len(obj.get("areaPoints") or []),
             "description": obj.get("areaDescription") or None,
             "sidc": obj.get("sidc") or None,
+            "non_ranger": bool(obj.get("nonRangerOriginated", False)),
             "raw": obj,
         }
     if action == "ROUTE_RX":
+        vtype_val = obj.get("routeVehicleType")
         return {
             "kind": "Route",
             "action": action,
             "guid": obj.get("routeGuid"),
             "name": obj.get("routeName"),
-            "originator": obj.get("shapeOriginator"),
+            "originator": _first_present(obj, ("originator", "shapeOriginator")),
+            "vehicle_type": VEHICLE_TYPE_MAP.get(vtype_val, vtype_val) if vtype_val is not None else None,
             "points_count": len(obj.get("routeWaypoints") or []),
+            "non_ranger": bool(obj.get("nonRangerOriginated", False)),
             "raw": obj,
         }
     if action == "TRK_EMRGC_TX":
+        sev_map = {0: "GREEN", 1: "YELLOW", 2: "RED"}
+        sev = obj.get("alertSeverity")
         return {
             "kind": "Alert/SOS",
             "action": action,
             "guid": obj.get("alertGuid"),
             "name": obj.get("alertName"),
-            "severity": obj.get("alertSeverity"),
+            "severity": sev_map.get(sev, sev) if isinstance(sev, int) else sev,
             "originator": obj.get("trackName"),
             "originator_guid": obj.get("trackGuid"),
             "raw": obj,
         }
     if action == "FREE_TXT":
+        to_guids = [str(g).strip() for g in (obj.get("messageToTrackGuids") or []) if str(g).strip()]
+        is_broadcast = any(g.upper() == BROADCAST_CHAT_GUID for g in to_guids)
+        media_names = (
+            obj.get("messageMediaPathsFilesNames")
+            or obj.get("messageMediaPathsFileNames")
+            or []
+        )
         return {
             "kind": "FreeText/Chat",
             "action": action,
             "originator": obj.get("messageFromName"),
             "originator_guid": obj.get("messageFromTrackGuid"),
-            "chat_name": obj.get("messageToChatName"),
+            "chat_name": "Broadcast" if is_broadcast and not obj.get("messageToChatName") else obj.get("messageToChatName"),
+            "is_broadcast": is_broadcast,
+            "to_guids": to_guids,
             "text": obj.get("messageTextMessage"),
-            "media_names": obj.get("messageMediaPathsFileNames") or [],
+            "media_names": media_names,
             "media_guids": obj.get("messageMediaPaths") or [],
             "raw": obj,
         }
     if action == "BIOMETRICS":
+        hr_valid = obj.get("hrIsValid")
+        rr_valid = obj.get("rrIsValid")
+        t_qual = obj.get("tempQuality")
+        has_valid = bool(
+            hr_valid
+            or rr_valid
+            or (isinstance(t_qual, (int, float)) and t_qual > 0)
+            or (hr_valid is None and rr_valid is None and (obj.get("heartRateVal") is not None or obj.get("bloodOxygenPercentage") is not None))
+        )
         return {
             "kind": "Biometrics",
             "action": action,
@@ -376,13 +469,23 @@ def _extract_mims_json_event(obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "name": obj.get("sensorName") or obj.get("ownerGuid"),
             "heart_rate": obj.get("heartRateVal"),
             "hrv": obj.get("heartRateVariability"),
+            "hr_valid": hr_valid,
             "resp_rate": obj.get("respiratoryRateVal"),
+            "rr_valid": rr_valid,
             "skin_temp": obj.get("skinTemperature"),
             "core_temp": obj.get("coreTemperature"),
+            "temp_quality": t_qual,
+            "temp_hr_state": obj.get("tempHrState"),
+            "has_valid_reading": has_valid,
             "spo2": obj.get("bloodOxygenPercentage"),
+            "player_load": obj.get("playerLoad"),
+            "acc_player_load": obj.get("accumulatedPlayerLoad"),
+            "lat": _safe_float(obj.get("latitude")),
+            "lon": _safe_float(obj.get("longitude")),
             "raw": obj,
         }
     if action == "RADIO_DATA":
+        neighbors = obj.get("neighbors") or []
         return {
             "kind": "RadioStatus",
             "action": action,
@@ -390,24 +493,44 @@ def _extract_mims_json_event(obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "name": obj.get("radioUnitName"),
             "own_ip": obj.get("ownRadioIp"),
             "source_radio": obj.get("sourceRadio"),
-            "neighbors_count": len(obj.get("neighbors") or []),
+            "neighbors_count": len(neighbors),
+            "neighbors": neighbors,
             "raw": obj,
         }
     if action in ("JM", "JUMP_MASTER"):
+        jt_val = _first_present(obj, ("jt", "jumpType"))
+        wps = _first_present(obj, ("jp", "jumpWaypoints")) or []
         return {
             "kind": "JumpMaster",
             "action": action,
-            "guid": obj.get("jumpGuid"),
-            "name": obj.get("jumpName"),
-            "jump_type": obj.get("jumpType"),
-            "points_count": len(obj.get("jumpWaypoints") or []),
+            "guid": _first_present(obj, ("id", "jumpGuid")),
+            "name": _first_present(obj, ("name", "jumpName")),
+            "originator": _first_present(obj, ("jo",)),
+            "user_bft": obj.get("userBft"),
+            "jump_type": JUMP_TYPE_MAP.get(jt_val, jt_val) if isinstance(jt_val, int) else jt_val,
+            "jAt": obj.get("jAt"),
+            "oAt": obj.get("oAt"),
+            "k": obj.get("k"),
+            "ft": obj.get("ft"),
+            "ac": obj.get("ac"),
+            "sfa": obj.get("sfa"),
+            "sfl": obj.get("sfl"),
+            "noe": obj.get("noe"),
+            "wdim": obj.get("wdim"),
+            "wdt": obj.get("wdt"),
+            "points_count": len(wps) if isinstance(wps, list) else 0,
+            "non_ranger": bool(obj.get("nonRangerOriginated", False)),
             "raw": obj,
         }
     if action in ("TN_ASSOC", "TRK_DEL", "AREA_DEL", "ROUTE_DEL", "JMD", "JUMP_MASTER_DELETE", "BFT_RX_EXIT"):
+        guid = _first_present(obj, ("trackGuid", "areaGuid", "routeGuid", "id", "track_name", "track", "source"))
         return {
             "kind": "Control/Action",
             "action": action,
-            "guid": obj.get("trackGuid") or obj.get("areaGuid") or obj.get("routeGuid") or obj.get("id") or obj.get("track"),
+            "guid": guid,
+            "source": obj.get("source"),
+            "track_name": obj.get("track_name"),
+            "assoc_tns": obj.get("assoc_tns") or [],
             "raw": obj,
         }
     return None
@@ -449,7 +572,15 @@ def _decode_varint(buf: bytes, idx: int) -> Tuple[Optional[int], int]:
 
 def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]:
     """Best-effort protobuf AST walker for kotlinx.serialization DomainEnvelope frames."""
-    collected: Dict[str, Any] = {"uuids": [], "labels": [], "doubles": [], "paths": {}, "blobs": {}}
+    collected: Dict[str, Any] = {
+        "uuids": [],
+        "labels": [],
+        "doubles": [],
+        "paths": {},
+        "blobs": {},
+        "repeated_msgs": {},
+        "repeated_vals": {},
+    }
     if depth > 7:
         return collected
     idx = 0
@@ -471,14 +602,17 @@ def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]
                 break
             idx = idx2
             collected["paths"][cur_path] = val
+            collected["repeated_vals"].setdefault(cur_path, []).append(val)
         elif wire_type == 1:
             if idx + 8 > n:
                 break
             val = struct.unpack("<d", buf[idx : idx + 8])[0]
             idx += 8
             if math.isfinite(val) and abs(val) < 1e9:
-                collected["doubles"].append((cur_path, round(val, 7)))
-                collected["paths"][cur_path] = round(val, 7)
+                rval = round(val, 7)
+                collected["doubles"].append((cur_path, rval))
+                collected["paths"][cur_path] = rval
+                collected["repeated_vals"].setdefault(cur_path, []).append(rval)
         elif wire_type == 2:
             ln, idx2 = _decode_varint(buf, idx)
             if ln is None or ln < 0 or idx2 + ln > n:
@@ -486,6 +620,10 @@ def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]
             sub = buf[idx2 : idx2 + ln]
             idx = idx2 + ln
             if ln > 0:
+                if cur_path in ("f2.f11", "f2.f1.f11") and ln >= 64:
+                    collected["blobs"][cur_path] = sub
+                    collected["paths"][cur_path] = f"<{len(sub)} bytes binary>"
+                    continue
                 if ln <= 4096:
                     try:
                         txt = sub.decode("utf-8")
@@ -495,10 +633,13 @@ def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]
                             elif not txt.endswith("Domain") and len(txt) <= 256:
                                 collected["labels"].append(txt)
                             collected["paths"][cur_path] = txt
+                            collected["repeated_vals"].setdefault(cur_path, []).append(txt)
+                            if cur_path in ("f2.f11", "f2.f1.f11"):
+                                collected["blobs"][cur_path] = sub
                             continue
                     except UnicodeDecodeError:
                         pass
-                if ln >= 64 and cur_path in ("f2.f11", "f2.f1.f11"):
+                if cur_path in ("f2.f11", "f2.f1.f11"):
                     collected["blobs"][cur_path] = sub
                     collected["paths"][cur_path] = f"<{len(sub)} bytes binary>"
                     continue
@@ -508,6 +649,17 @@ def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]
                 collected["doubles"].extend(child["doubles"])
                 collected["paths"].update(child["paths"])
                 collected["blobs"].update(child["blobs"])
+                if child["paths"]:
+                    prefix_dot = f"{cur_path}."
+                    rel_map = {
+                        (k[len(prefix_dot):] if k.startswith(prefix_dot) else k): v
+                        for k, v in child["paths"].items()
+                    }
+                    collected["repeated_msgs"].setdefault(cur_path, []).append(rel_map)
+                for rk, rlist in child["repeated_msgs"].items():
+                    collected["repeated_msgs"].setdefault(rk, []).extend(rlist)
+                for rk, rlist in child["repeated_vals"].items():
+                    collected["repeated_vals"].setdefault(rk, []).extend(rlist)
                 if ln >= 64 and not child["uuids"] and not child["labels"] and not child["doubles"] and not child["paths"]:
                     collected["blobs"][cur_path] = sub
         elif wire_type == 5:
@@ -516,7 +668,9 @@ def _walk_protobuf(buf: bytes, path: str = "", depth: int = 0) -> Dict[str, Any]
             val = struct.unpack("<f", buf[idx : idx + 4])[0]
             idx += 4
             if math.isfinite(val) and abs(val) < 1e9:
-                collected["paths"][cur_path] = round(val, 6)
+                rval = round(val, 6)
+                collected["paths"][cur_path] = rval
+                collected["repeated_vals"].setdefault(cur_path, []).append(rval)
         else:
             break
     return collected
@@ -599,11 +753,15 @@ def _detect_file_mime(data: bytes, filename: str = "") -> tuple[str, str]:
 
 def _parse_mims_tcp_file(raw_bytes: bytes) -> Optional[ParseResult]:
     """Parse MIMS TCP:43594 multimedia transfer (ICD 4.1: int32(1003) + int32(len) + 36B GUID + data)."""
-    if len(raw_bytes) >= 44:
-        magic = struct.unpack_from(">I", raw_bytes, 0)[0]
-        total_len = struct.unpack_from(">I", raw_bytes, 4)[0]
+    if len(raw_bytes) < 44:
+        return None
+    for endian, label in ((">I", "big"), ("<I", "little")):
+        magic = struct.unpack_from(endian, raw_bytes, 0)[0]
+        total_len = struct.unpack_from(endian, raw_bytes, 4)[0]
         if magic == 1003 and 1 <= total_len <= MAX_WAYREN_MSG_BYTES:
-            guid_raw = raw_bytes[8:44].decode("utf-8", errors="ignore").strip("\x00")
+            guid_raw = raw_bytes[8:44].decode("utf-8", errors="ignore").strip("\x00").strip()
+            if label == "little" and not UUID_STR_RE.match(guid_raw):
+                continue
             payload = raw_bytes[44 : 44 + total_len]
             mime, ext = _detect_file_mime(payload)
             fname = f"{guid_raw or 'mims-file'}{ext}"
@@ -614,6 +772,7 @@ def _parse_mims_tcp_file(raw_bytes: bytes) -> Optional[ParseResult]:
                 extra={
                     "file_transfer": {
                         "source": "TCP:43594",
+                        "byte_order": label,
                         "guid": guid_raw or None,
                         "filename": fname,
                         "mime_type": mime,
@@ -626,20 +785,421 @@ def _parse_mims_tcp_file(raw_bytes: bytes) -> Optional[ParseResult]:
     return None
 
 
-def _extract_id_domain(paths: Dict[str, Any], prefix: str) -> Optional[Dict[str, Any]]:
+def _parse_virtual_ptt_rtp(raw_bytes: bytes, source_hint: str) -> Optional[ParseResult]:
+    """Classify MIMS Ranger Virtual PTT RTP packets (ICD Main 3.4: V=2, PT=112, SSRC='mims', 8kHz OPUS)."""
+    if len(raw_bytes) < 14:
+        return None
+    v = (raw_bytes[0] >> 6) & 0x03
+    pt = raw_bytes[1] & 0x7F
+    ssrc = struct.unpack_from(">I", raw_bytes, 8)[0]
+    if v != 2 or pt != VIRTUAL_PTT_PAYLOAD_TYPE or ssrc != VIRTUAL_PTT_SSRC:
+        return None
+
+    csrc_count = raw_bytes[0] & 0x0F
+    hdr_len = 12 + csrc_count * 4
+    if hdr_len >= len(raw_bytes):
+        return None
+    marker = bool((raw_bytes[1] >> 7) & 0x01)
+    seq_num = struct.unpack_from(">H", raw_bytes, 2)[0]
+    rtp_ts = struct.unpack_from(">I", raw_bytes, 4)[0]
+    audio_len = len(raw_bytes) - hdr_len
+    meta = {
+        "protocol": "RTP/OPUS",
+        "codec": "OPUS-8kHz-Mono",
+        "payload_type": pt,
+        "marker": marker,
+        "sequence": seq_num,
+        "timestamp": rtp_ts,
+        "ssrc": f"0x{ssrc:08x} (mims)",
+        "audio_bytes": audio_len,
+        "source": source_hint,
+    }
+    return ParseResult(
+        fmt="virtual_ptt_rtp",
+        tracks=[],
+        text_preview=f"[Virtual PTT OPUS] seq={seq_num} ts={rtp_ts} audio={audio_len}B src={source_hint}",
+        extra={
+            "original": meta,
+            "mims_event": {
+                "kind": "VirtualPTT",
+                "action": "VIRTUAL_PTT",
+                "guid": source_hint,
+                "name": f"PTT {source_hint}",
+                "sequence": seq_num,
+                "audio_bytes": audio_len,
+                "marker": marker,
+                "raw": meta,
+            },
+        },
+    )
+
+
+def _decode_scytalys_proto3(raw_bytes: bytes, source_hint: str) -> Optional[ParseResult]:
+    """Decode Scytalys Distributed API (`proto3`) wire messages carrying `BaseMessageApiInfo` in f1."""
+    if len(raw_bytes) < 8:
+        return None
+    pb_bytes = raw_bytes
+    # Support optional big-endian 4-byte length prefix framing used by libp2p / TCP streams (ICD General REQ_1)
+    if pb_bytes[0] != 0x0A and len(pb_bytes) > 12:
+        framed_len = struct.unpack_from(">I", pb_bytes, 0)[0]
+        if framed_len == len(pb_bytes) - 4 and pb_bytes[4] == 0x0A:
+            pb_bytes = pb_bytes[4:]
+    if pb_bytes[0] != 0x0A:
+        return None
+    collected = _walk_protobuf(pb_bytes)
+    paths = collected["paths"]
+    if not paths or not any(k.startswith("f1.") for k in paths):
+        return None
+
+    msg_type = str(paths.get("f1.f1") or "").strip()
+    base_uid = str(paths.get("f1.f2") or "").strip()
+    orig_id = _extract_id_domain(paths, "f1.f7")
+    has_uuid = bool(UUID_STR_RE.match(base_uid)) or bool(collected["uuids"])
+    is_known_type = bool(
+        msg_type
+        and any(
+            kw in msg_type.lower()
+            for kw in ("radio", "route", "alert", "shape", "biometric", "freetext", "track", "unit", "blueforce", "jump", "file", "entity", "assoc", "mission")
+        )
+    )
+    if not (is_known_type or (has_uuid and len(paths) >= 3)):
+        return None
+
+    rep_msgs: Dict[str, List[Dict[str, Any]]] = collected.get("repeated_msgs") or {}
+    rep_vals: Dict[str, List[Any]] = collected.get("repeated_vals") or {}
+    base_info: Dict[str, Any] = {}
+    for k, name in (
+        ("f1.f1", "type"),
+        ("f1.f2", "uniqueId"),
+        ("f1.f3", "sequenceNumber"),
+        ("f1.f4", "ackRequired"),
+        ("f1.f5", "ackNumber"),
+        ("f1.f6", "messageTimestamp"),
+    ):
+        if paths.get(k) is not None:
+            base_info[name] = bool(paths[k]) if k == "f1.f4" else paths[k]
+    if orig_id:
+        base_info["originatorId"] = orig_id
+
+    orig: Dict[str, Any] = {"proto3": msg_type or "ScytalysMessageApi", "baseMessageApiInfo": base_info}
+    mims_event: Optional[Dict[str, Any]] = None
+    geo = _extract_geo_from_protobuf(collected)
+    originator_cs = (orig_id or {}).get("name") or (orig_id or {}).get("guid") or source_hint
+    unit_uuid = base_uid or (collected["uuids"][0] if collected["uuids"] else "")
+    lower_t = msg_type.lower()
+
+    # 1. RadioUnitMessageApi (wire/RadioUnitMessageApi.proto)
+    if "radio" in lower_t or (paths.get("f3") and rep_msgs.get("f5")):
+        ru_id = _extract_id_domain(paths, "f2")
+        src_enum = paths.get("f4", 2)
+        own_ip = paths.get("f3")
+        src_radio = RADIO_SOURCE_MAP.get(src_enum, src_enum) if isinstance(src_enum, int) else src_enum
+        neighbors: List[Dict[str, Any]] = []
+        for m in rep_msgs.get("f5") or []:
+            nb: Dict[str, Any] = {}
+            if (nid := _extract_id_from_map(m, "f1")):
+                nb["radioUnitIdentifier"] = nid
+            for fk, fn in (
+                ("f2", "neighborRadioMacAddress"),
+                ("f3", "neighborRadioIp"),
+                ("f4", "neighborInterfaceName"),
+                ("f7", "neighborRadioSpeed"),
+                ("f8", "distanceToNeighborRadio"),
+            ):
+                if m.get(fk) is not None:
+                    nb[fn] = m[fk]
+            lq_raw = m.get("f9")
+            st_raw = m.get("f10")
+            if lq_raw is not None:
+                nb["neighborLinkQualityStatus"] = RADIO_LINK_QUALITY_MAP.get(lq_raw, lq_raw) if isinstance(lq_raw, int) else lq_raw
+            if st_raw is not None:
+                nb["neighborRadioStatus"] = RADIO_STATUS_MAP.get(st_raw, st_raw) if isinstance(st_raw, int) else st_raw
+            metrics: List[Dict[str, Any]] = []
+            if m.get("f5.f1.f1") is not None:
+                metrics.append({"name": "SNR", "overall": m["f5.f1.f1"]})
+            if m.get("f5.f2.f1") is not None:
+                metrics.append({"name": "RSSI", "value": m["f5.f2.f1"]})
+            if m.get("f5.f3.f1") is not None:
+                metrics.append({"name": "SINR", "overall": m["f5.f3.f1"]})
+            if metrics:
+                nb["metrics"] = metrics
+            if (np := _extract_spherical_point_from_map(m, "f6")):
+                nb["neighborPosition"] = np
+            if nb:
+                neighbors.append(nb)
+
+        if ru_id:
+            orig["radioUnitIdentifier"] = ru_id
+        if own_ip is not None:
+            orig["radioUnitIp"] = own_ip
+        orig["radioSourceApi"] = src_radio
+        orig["neighbors"] = neighbors
+        unit_uuid = str((ru_id or {}).get("guid") or unit_uuid)
+        ru_name = (ru_id or {}).get("name") or originator_cs
+        mims_event = {
+            "kind": "RadioStatus",
+            "action": "RADIO_DATA",
+            "guid": unit_uuid,
+            "name": ru_name,
+            "own_ip": own_ip,
+            "source_radio": src_radio,
+            "neighbors_count": len(neighbors),
+            "neighbors": neighbors,
+            "proto3": msg_type or "RadioUnitMessageApi",
+        }
+    # 2. RouteMessageApi (wire/RouteMessageApi.proto)
+    elif "route" in lower_t:
+        rt_id = _extract_id_domain(paths, "f2")
+        bf_id = _extract_id_domain(paths, "f3")
+        wps = [pt for m in (rep_msgs.get("f4") or []) if (pt := _extract_spherical_point_from_map(m))]
+        vtype = paths.get("f5", 0)
+        vtype_name = VEHICLE_TYPE_MAP.get(vtype, vtype) if isinstance(vtype, int) else vtype
+        if rt_id:
+            orig["routeIdentifier"] = rt_id
+        if bf_id:
+            orig["blueforceIdentifier"] = bf_id
+        if wps:
+            orig["waypoints"] = wps
+        orig["vehicleType"] = vtype_name
+        if paths.get("f6") is not None:
+            orig["isBroadcast"] = bool(paths["f6"])
+        unit_uuid = str((rt_id or {}).get("guid") or unit_uuid)
+        rt_name = (rt_id or {}).get("name") or originator_cs
+        mims_event = {
+            "kind": "Route",
+            "action": "ROUTE_RX",
+            "guid": unit_uuid,
+            "name": rt_name,
+            "originator": (bf_id or {}).get("name") or originator_cs,
+            "vehicle_type": vtype_name,
+            "points_count": len(wps),
+            "proto3": msg_type or "RouteMessageApi",
+        }
+    # 3. AlertMessageApi (Distributed ICD Table 2)
+    elif "alert" in lower_t:
+        al_id = _extract_id_domain(paths, "f2")
+        sev_val = paths.get("f3")
+        sev_map = {0: "GREEN", 1: "YELLOW", 2: "RED"}
+        bf_id = _extract_id_domain(paths, "f4")
+        unit_uuid = str((al_id or {}).get("guid") or unit_uuid)
+        al_name = (al_id or {}).get("name") or originator_cs
+        orig["alertIdentifier"] = al_id
+        orig["alertSeverity"] = sev_map.get(sev_val, sev_val) if isinstance(sev_val, int) else sev_val
+        if bf_id:
+            orig["blueforceIdentifier"] = bf_id
+        mims_event = {
+            "kind": "Alert/SOS",
+            "action": "TRK_EMRGC_TX",
+            "guid": unit_uuid,
+            "name": al_name,
+            "severity": orig["alertSeverity"],
+            "originator": (bf_id or {}).get("name") or originator_cs,
+            "proto3": msg_type or "AlertMessageApi",
+        }
+    # 4. FileBroadcastMessageApi (Distributed ICD Section 6.3.1: IPFS `bytes cid = 6`)
+    elif "file" in lower_t:
+        file_id = _extract_id_domain(paths, "f2")
+        cid_raw = paths.get("f6") or paths.get("f5") or paths.get("f4")
+        if not cid_raw and collected.get("blobs"):
+            cid_raw = next(iter(collected["blobs"].values()), b"").hex()
+        unit_uuid = str((file_id or {}).get("guid") or unit_uuid)
+        fname = (file_id or {}).get("name") or paths.get("f3") or f"ipfs-{unit_uuid[:8] or 'file'}"
+        orig["fileIdentifier"] = file_id
+        orig["ipfsCid"] = cid_raw
+        mims_event = {
+            "kind": "FileBroadcast",
+            "action": "FILE_IPFS",
+            "guid": unit_uuid,
+            "name": fname,
+            "cid": cid_raw,
+            "protocol": "/file_share/2.0.0",
+            "proto3": msg_type or "FileBroadcastMessageApi",
+        }
+    # 5. BiometricsMessageApi (Distributed ICD Table 2)
+    elif "biometric" in lower_t:
+        owner_id = _extract_id_domain(paths, "f2")
+        unit_uuid = str((owner_id or {}).get("guid") or paths.get("f2") or unit_uuid)
+        mims_event = {
+            "kind": "Biometrics",
+            "action": "BIOMETRICS",
+            "guid": unit_uuid,
+            "name": (owner_id or {}).get("name") or paths.get("f15") or originator_cs,
+            "heart_rate": paths.get("f3"),
+            "hrv": paths.get("f4"),
+            "hr_valid": bool(paths.get("f5")) if paths.get("f5") is not None else None,
+            "resp_rate": paths.get("f6"),
+            "rr_valid": bool(paths.get("f7")) if paths.get("f7") is not None else None,
+            "skin_temp": paths.get("f8"),
+            "core_temp": paths.get("f9"),
+            "spo2": paths.get("f14"),
+            "has_valid_reading": True,
+            "proto3": msg_type or "BiometricsMessageApi",
+        }
+        orig["biometrics"] = mims_event
+    # 6. Shape / JumpMaster / FreeText / EntityAction / Association / Unit / TrackData (Distributed ICD Table 2)
+    elif "shape" in lower_t or "area" in lower_t:
+        sh_id = _extract_id_domain(paths, "f2")
+        pts = [pt for m in (rep_msgs.get("f5") or rep_msgs.get("f4") or []) if (pt := _extract_spherical_point_from_map(m))]
+        unit_uuid = str((sh_id or {}).get("guid") or unit_uuid)
+        mims_event = {
+            "kind": "Shape/Area",
+            "action": "AREA_RX",
+            "guid": unit_uuid,
+            "name": (sh_id or {}).get("name") or originator_cs,
+            "points_count": len(pts),
+            "proto3": msg_type or "ShapeMessageApi",
+        }
+        orig["shapeIdentifier"] = sh_id
+    elif "jump" in lower_t:
+        jm_id = _extract_id_domain(paths, "f2")
+        wps = [pt for m in (rep_msgs.get("f12") or rep_msgs.get("f5") or []) if (pt := _extract_spherical_point_from_map(m))]
+        unit_uuid = str((jm_id or {}).get("guid") or unit_uuid)
+        mims_event = {
+            "kind": "JumpMaster",
+            "action": "JM",
+            "guid": unit_uuid,
+            "name": (jm_id or {}).get("name") or originator_cs,
+            "points_count": len(wps),
+            "proto3": msg_type or "JumpMasterMessageApi",
+        }
+        orig["jumpMasterIdentifier"] = jm_id
+    elif "freetext" in lower_t or "chat" in lower_t:
+        ft_id = _extract_id_domain(paths, "f2")
+        unit_uuid = str((ft_id or {}).get("guid") or unit_uuid)
+        msg_txt = paths.get("f4") or paths.get("f5") or paths.get("f3")
+        mims_event = {
+            "kind": "FreeText/Chat",
+            "action": "FREE_TXT",
+            "guid": unit_uuid,
+            "originator": originator_cs,
+            "text": msg_txt if isinstance(msg_txt, str) else None,
+            "protocol": "/chat_protocol/2.0.0",
+            "proto3": msg_type or "FreeTextMessageApi",
+        }
+        orig["freeText"] = mims_event
+    elif "assoc" in lower_t:
+        tgt = _extract_id_domain(paths, "f3") or _extract_id_domain(paths, "f2")
+        tns = [
+            {k: v for k, v in (("tn_type", m.get("f1")), ("tn_value", m.get("f2"))) if v is not None}
+            for m in (rep_msgs.get("f4") or rep_msgs.get("f3") or [])
+        ]
+        mims_event = {
+            "kind": "Control/Action",
+            "action": "TN_ASSOC",
+            "guid": (tgt or {}).get("guid") or unit_uuid,
+            "track_name": (tgt or {}).get("guid") or unit_uuid,
+            "assoc_tns": tns,
+            "proto3": msg_type or "AssociationMessageApi",
+        }
+        orig["association"] = mims_event
+    elif "entityaction" in lower_t or "action" in lower_t:
+        act_enum = paths.get("f3")
+        act_name = {0: "DELETE", 1: "LOST", 2: "DROP"}.get(act_enum, "DELETE")
+        tgt = _extract_id_domain(paths, "f2") or _extract_id_domain(paths, "f4")
+        mims_event = {
+            "kind": "Control/Action",
+            "action": act_name,
+            "guid": (tgt or {}).get("guid") or unit_uuid,
+            "name": (tgt or {}).get("name") or originator_cs,
+            "proto3": msg_type or "EntityActionMessageApi",
+        }
+        orig["entityAction"] = mims_event
+    else:
+        orig["rawFields"] = paths
+        mims_event = {
+            "kind": "Proto3Message",
+            "action": msg_type or "PROTO3",
+            "guid": unit_uuid or None,
+            "name": originator_cs,
+            "proto3": msg_type or "ScytalysMessageApi",
+            "raw": orig,
+        }
+
+    lat, lon = geo["lat"], geo["lon"]
+    tracks: List[ParsedTrack] = []
+    if _valid_coords(lat, lon):
+        cs = str((mims_event or {}).get("name") or originator_cs or unit_uuid[:8] or source_hint)
+        tracks.append(
+            ParsedTrack(
+                serial_number=unit_uuid or cs,
+                callsign=cs,
+                display_name=f"{cs} [proto3]" if cs else source_hint,
+                latitude=round(lat, 6),
+                longitude=round(lon, 6),
+                altitude_m=geo["alt"],
+                speed_kph=geo["speed"],
+                heading_deg=geo["bearing"],
+                accuracy_m=geo["accuracy"],
+                recorded_at=_utc_now_iso(),
+                raw_type=f"PROTO3:{msg_type or 'Scytalys'}",
+                remarks=f"MIMS Distributed proto3 ({msg_type or 'API'})",
+            )
+        )
+
+    preview = f"[MIMS Proto3 {msg_type or 'API'}] uid={unit_uuid or '-'} orig={originator_cs}"
+    if _valid_coords(lat, lon):
+        preview += f" GPS=({lat:.5f},{lon:.5f})"
+    extra: Dict[str, Any] = {
+        "original": orig,
+        "proto3": {
+            "type": msg_type or "ScytalysMessageApi",
+            "unique_id": unit_uuid or None,
+            "paths": paths,
+        },
+    }
+    if mims_event is not None:
+        extra["mims_event"] = mims_event
+    return ParseResult(fmt="mims_proto3", tracks=tracks, text_preview=preview, extra=extra)
+
+
+def _extract_id_from_map(rel: Dict[str, Any], prefix: str = "") -> Optional[Dict[str, Any]]:
+    p = f"{prefix}." if prefix else ""
     out: Dict[str, Any] = {}
     for k, name in (("f1", "guid"), ("f2", "name"), ("f3", "createdAt"), ("f4", "updatedAt"), ("f5", "expiresAt")):
-        val = paths.get(f"{prefix}.{k}")
+        val = rel.get(f"{p}{k}")
         if val is not None:
             out[name] = val
+    if not out and not prefix and isinstance(rel.get("value"), str):
+        return {"value": rel["value"]}
+    return out or None
+
+
+def _extract_id_domain(paths: Dict[str, Any], prefix: str) -> Optional[Dict[str, Any]]:
+    out = _extract_id_from_map(paths, prefix)
     if not out and isinstance(paths.get(prefix), str):
         return {"value": paths[prefix]}
-    return out or None
+    return out
+
+
+def _extract_spherical_point_from_map(rel: Dict[str, Any], prefix: str = "") -> Optional[Dict[str, Any]]:
+    p = f"{prefix}." if prefix else ""
+    sp: Dict[str, Any] = {}
+    for k, name in (
+        ("f1", "latitude"),
+        ("f2", "longitude"),
+        ("f3.f1", "elevation"),
+        ("f4.f1", "altitude"),
+        ("f5", "altitudeReferenceMode"),
+    ):
+        val = rel.get(f"{p}{k}")
+        if val is not None:
+            sp[name] = val
+    ce: Dict[str, Any] = {}
+    if rel.get(f"{p}f6.f1") is not None:
+        ce["type"] = rel[f"{p}f6.f1"]
+    if rel.get(f"{p}f6.f2.f1") is not None:
+        ce["value"] = rel[f"{p}f6.f2.f1"]
+    if ce:
+        sp["circularError"] = ce
+    return sp or None
 
 
 def _build_wayren_original_dict(domain_type: str, paths: Dict[str, Any], collected: Dict[str, Any]) -> Dict[str, Any]:
     """Build pure original MIMS/Wayren schema dict containing only actual fields from the wire packet."""
     orig: Dict[str, Any] = {"domain": domain_type}
+    rep_msgs: Dict[str, List[Dict[str, Any]]] = collected.get("repeated_msgs") or {}
+    rep_vals: Dict[str, List[Any]] = collected.get("repeated_vals") or {}
+
     for k, name in (
         ("f2.f1", "type"),
         ("f2.f2", "uniqueId"),
@@ -696,26 +1256,13 @@ def _build_wayren_original_dict(domain_type: str, paths: Dict[str, Any], collect
             td["trackBearing"] = paths["f2.f13.f9.f1"]
         if paths.get("f2.f13.f13.f1") is not None:
             td["trackHeight"] = paths["f2.f13.f13.f1"]
-
-        sp: Dict[str, Any] = {}
-        for k, name in (
-            ("f2.f13.f5.f1", "latitude"),
-            ("f2.f13.f5.f2", "longitude"),
-            ("f2.f13.f5.f3.f1", "elevation"),
-            ("f2.f13.f5.f4.f1", "altitude"),
-            ("f2.f13.f5.f5", "altitudeReferenceMode"),
-        ):
-            if paths.get(k) is not None:
-                sp[name] = paths[k]
-        ce: Dict[str, Any] = {}
-        if paths.get("f2.f13.f5.f6.f1") is not None:
-            ce["type"] = paths["f2.f13.f5.f6.f1"]
-        if paths.get("f2.f13.f5.f6.f2.f1") is not None:
-            ce["value"] = paths["f2.f13.f5.f6.f2.f1"]
-        if ce:
-            sp["circularError"] = ce
-        if sp:
+        if (sp := _extract_spherical_point_from_map(paths, "f2.f13.f5")):
             td["sphericalPoint"] = sp
+        if rep_msgs.get("f2.f13.f15"):
+            td["trackRelatedImages"] = [
+                {k: v for k, v in (("imageGuid", m.get("f1")), ("fileName", m.get("f2"))) if v is not None}
+                for m in rep_msgs["f2.f13.f15"]
+            ]
         if td:
             orig["unitTrackData"] = td
         if domain_type == "BlueforceDomain" and paths.get("f2.f14") is not None:
@@ -725,8 +1272,17 @@ def _build_wayren_original_dict(domain_type: str, paths: Dict[str, Any], collect
             orig["freeTextIdentifier"] = ft_id
         if (rcp := _extract_id_domain(paths, "f2.f9")):
             orig["freeTextGroupRecipientId"] = rcp
+        if rep_msgs.get("f2.f10"):
+            orig["freeTextParticipants"] = [p for m in rep_msgs["f2.f10"] if (p := _extract_id_from_map(m))]
+        if rep_vals.get("f2.f11"):
+            orig["freetextParticipantsIps"] = rep_vals["f2.f11"]
         if paths.get("f2.f12") is not None:
             orig["freeTextMessageState"] = paths["f2.f12"]
+        if rep_msgs.get("f2.f13"):
+            orig["freeTextFileData"] = [
+                {k: v for k, v in (("fileType", m.get("f1")), ("fileGuid", m.get("f2")), ("fileName", m.get("f3"))) if v is not None}
+                for m in rep_msgs["f2.f13"]
+            ]
         if paths.get("f2.f14") is not None:
             orig["freeTextMessageText"] = paths["f2.f14"]
     elif domain_type == "AlertDomain":
@@ -745,37 +1301,92 @@ def _build_wayren_original_dict(domain_type: str, paths: Dict[str, Any], collect
             orig["shapeIdentifier"] = sh_id
         if (bf := _extract_id_domain(paths, "f2.f9")):
             orig["blueforceIdentifier"] = bf
+        if (sp := _extract_spherical_point_from_map(paths, "f2.f10")):
+            orig["shapeSphericalPointData"] = sp
+        dd: Dict[str, Any] = {}
+        for k, name in (("f2.f11.f1", "drawingStrokeColor"), ("f2.f11.f2", "drawingFillColor"), ("f2.f11.f3", "drawingStrokeThickness")):
+            if paths.get(k) is not None:
+                dd[name] = paths[k]
+        if dd:
+            orig["drawingData"] = dd
+        if rep_msgs.get("f2.f14"):
+            pts = [pt for m in rep_msgs["f2.f14"] if (pt := _extract_spherical_point_from_map(m))]
+            if pts:
+                orig["shapePointsArray"] = pts
         for k, name in (
             ("f2.f12", "drawingType"), ("f2.f13", "shapeRadius"), ("f2.f15", "shapePerimeterLength"),
-            ("f2.f16", "shapeArea"), ("f2.f17", "shapeStatus"), ("f2.f20", "shapeAlias"),
-            ("f2.f25", "shapeDescription"), ("f2.f27", "sidc"),
+            ("f2.f16", "shapeArea"), ("f2.f17", "shapeStatus"), ("f2.f18", "shapeR2"),
+            ("f2.f19.f1", "shapeHeight"), ("f2.f20", "shapeAlias"), ("f2.f25", "shapeDescription"),
+            ("f2.f26", "shapeMissionGuid"), ("f2.f27", "sidc"),
         ):
             if paths.get(k) is not None:
                 orig[name] = paths[k]
+        for k, name in (
+            ("f2.f21", "shapeIsBroadcast"), ("f2.f22", "shapeIsGeofence"),
+            ("f2.f23", "shapeIsRestricted"), ("f2.f24", "shapeIsFilter"), ("f2.f28", "showLabel"),
+        ):
+            if paths.get(k) is not None:
+                orig[name] = bool(paths[k])
     elif domain_type == "RouteDomain":
         if (rt_id := _extract_id_domain(paths, "f2.f8")):
             orig["routeIdentifier"] = rt_id
         if (bf := _extract_id_domain(paths, "f2.f9")):
             orig["blueforceIdentifier"] = bf
+        if rep_msgs.get("f2.f10"):
+            wps = [pt for m in rep_msgs["f2.f10"] if (pt := _extract_spherical_point_from_map(m))]
+            if wps:
+                orig["waypoints"] = wps
         for k, name in (("f2.f11", "vehicleType"), ("f2.f13", "routeStatus"), ("f2.f14", "routeR2")):
             if paths.get(k) is not None:
                 orig[name] = paths[k]
+        if paths.get("f2.f12") is not None:
+            orig["routeIsBroadcast"] = bool(paths["f2.f12"])
     elif domain_type == "BiometricsDataDomain":
         for k, name in (
             ("f2.f8", "ownerGuid"), ("f2.f9", "timestamp"), ("f2.f10", "heartRateVal"),
             ("f2.f11", "heartRateVariability"), ("f2.f13", "respiratoryRateVal"),
             ("f2.f15", "skinTemperature"), ("f2.f16", "coreTemperature"),
+            ("f2.f17", "tempQuality"), ("f2.f18", "tempHrState"),
             ("f2.f19", "altitude"), ("f2.f20", "latitude"), ("f2.f21", "longitude"),
-            ("f2.f23", "speed"), ("f2.f24", "heading"), ("f2.f33", "bloodOxygenPercentage"),
-            ("f2.f34", "sensorName"),
+            ("f2.f22", "satellites"), ("f2.f23", "speed"), ("f2.f24", "heading"),
+            ("f2.f25", "hdop"), ("f2.f26", "accX"), ("f2.f27", "accY"), ("f2.f28", "accZ"),
+            ("f2.f29", "distance"), ("f2.f30", "explosiveDistance"),
+            ("f2.f31", "playerLoad"), ("f2.f32", "accumulatedPlayerLoad"),
+            ("f2.f33", "bloodOxygenPercentage"), ("f2.f34", "sensorName"),
+            ("f2.f35", "staleAt"), ("f2.f36", "expiresAt"),
         ):
             if paths.get(k) is not None:
                 orig[name] = paths[k]
+        for k, name in (("f2.f12", "hrIsValid"), ("f2.f14", "rrIsValid")):
+            if paths.get(k) is not None:
+                orig[name] = bool(paths[k])
     elif domain_type == "RadioUnitStatusDomain":
         if (ru_id := _extract_id_domain(paths, "f2.f8")):
             orig["radioUnitIdentifierDomain"] = ru_id
         if paths.get("f2.f9") is not None:
             orig["ownRadioIp"] = paths["f2.f9"]
+        if paths.get("f2.f10") is not None:
+            orig["sourceRadio"] = paths["f2.f10"]
+        if rep_msgs.get("f2.f11"):
+            neighbors = []
+            for m in rep_msgs["f2.f11"]:
+                nb: Dict[str, Any] = {}
+                if (n_id := _extract_id_from_map(m, "f1")):
+                    nb["radioUnitIdentifierDomain"] = n_id
+                for fk, fn in (
+                    ("f2", "neighborRadioMacAddress"), ("f3", "neighborRadioIp"),
+                    ("f4", "neighborInterfaceName"), ("f7", "neighborRadioSpeed"),
+                    ("f8", "distanceToNeighborRadio"), ("f9", "neighborLinkQualityStatus"),
+                    ("f10", "neighborRadioStatus"),
+                ):
+                    if m.get(fk) is not None:
+                        nb[fn] = m[fk]
+                if (np := _extract_spherical_point_from_map(m, "f6")):
+                    nb["neighborPosition"] = np
+                if nb:
+                    neighbors.append(nb)
+            if neighbors:
+                orig["neighbors"] = neighbors
     elif domain_type in ("FileBroadcastDomain", "FileDomain"):
         if paths.get("f2.f8") is not None:
             orig["ip"] = paths["f2.f8"]
@@ -789,14 +1400,104 @@ def _build_wayren_original_dict(domain_type: str, paths: Dict[str, Any], collect
             orig["fileDataLength"] = paths["f2.f10"]
         if paths.get("f2.f12") is not None:
             orig["fileCID"] = paths["f2.f12"]
+        if rep_msgs.get("f2.f13"):
+            orig["recipientsBlueforceIdentifiers"] = [p for m in rep_msgs["f2.f13"] if (p := _extract_id_from_map(m))]
+        if (grp := _extract_id_domain(paths, "f2.f14")):
+            orig["groupRecipientIdentifier"] = grp
     elif domain_type == "JumpMasterDomain":
         if (jm_id := _extract_id_domain(paths, "f2.f8")):
             orig["id"] = jm_id
         if (rep := _extract_id_domain(paths, "f2.f9")):
             orig["reporterId"] = rep
-        for k, name in (("f2.f10", "jumpAlias"), ("f2.f11", "jumpType"), ("f2.f23", "description")):
+        for k, name in (
+            ("f2.f10", "jumpAlias"), ("f2.f11", "jumpType"), ("f2.f13.f1", "jumpAtAGL"),
+            ("f2.f14.f1", "openAtAGL"), ("f2.f15", "kFactor"), ("f2.f16.f1", "forwardThrow"),
+            ("f2.f17.f1", "aircraftCourse"), ("f2.f18.f1", "safeFactorAssembly"),
+            ("f2.f19.f1", "safeFactorLanding"), ("f2.f20", "numberOfElements"),
+            ("f2.f23", "description"), ("f2.f24", "status"), ("f2.f25", "r2"),
+        ):
             if paths.get(k) is not None:
                 orig[name] = paths[k]
+        if (dip := _extract_spherical_point_from_map(paths, "f2.f12")):
+            orig["desiredImpactPoint"] = dip
+        if rep_msgs.get("f2.f22"):
+            wps = [pt for m in rep_msgs["f2.f22"] if (pt := _extract_spherical_point_from_map(m))]
+            if wps:
+                orig["waypoints"] = wps
+        if paths.get("f2.f26") is not None:
+            orig["isBroadcast"] = bool(paths["f2.f26"])
+    elif domain_type == "MissionPlanDomain":
+        if (bf := _extract_id_domain(paths, "f2.f10")):
+            orig["blueforceIdentifier"] = bf
+        if rep_msgs.get("f2.f8"):
+            orig["shapeListCount"] = len(rep_msgs["f2.f8"])
+        if rep_msgs.get("f2.f9"):
+            orig["trackListCount"] = len(rep_msgs["f2.f9"])
+        if rep_msgs.get("f2.f11"):
+            orig["jumpMasterListCount"] = len(rep_msgs["f2.f11"])
+    elif domain_type == "MeasurementDomain":
+        if (m_id := _extract_id_domain(paths, "f2.f8")):
+            orig["identifier"] = m_id
+        if (fr := _extract_id_domain(paths, "f2.f9")):
+            orig["fromIdentifier"] = fr
+        if (to := _extract_id_domain(paths, "f2.f10")):
+            orig["toIdentifier"] = to
+        if (fp := _extract_spherical_point_from_map(paths, "f2.f11")):
+            orig["fromPosition"] = fp
+        if (tp := _extract_spherical_point_from_map(paths, "f2.f12")):
+            orig["toPosition"] = tp
+        for k, name in (
+            ("f2.f13.f1", "rangeProjected"), ("f2.f14.f1", "rangeSlant"),
+            ("f2.f15.f1", "bearingFromTo"), ("f2.f16.f1", "bearingToFrom"),
+        ):
+            if paths.get(k) is not None:
+                orig[name] = paths[k]
+        if paths.get("f2.f17") is not None:
+            orig["isTrackingDisabled"] = bool(paths["f2.f17"])
+    elif domain_type == "LineOfSightDomain":
+        if (l_id := _extract_id_domain(paths, "f2.f8")):
+            orig["identifier"] = l_id
+        if (cp := _extract_spherical_point_from_map(paths, "f2.f9")):
+            orig["center"] = cp
+        for k, name in (("f2.f10.f1", "range"), ("f2.f11.f1", "height")):
+            if paths.get(k) is not None:
+                orig[name] = paths[k]
+        if paths.get("f2.f12") is not None:
+            orig["isAttachedToUnit"] = bool(paths["f2.f12"])
+        if paths.get("f2.f13") is not None:
+            orig["isComplete"] = bool(paths["f2.f13"])
+    elif domain_type == "LiveStreamDomain":
+        for k, name in (
+            ("f2.f8", "itemUuid"), ("f2.f9", "url"), ("f2.f10", "urlName"),
+            ("f2.f11", "urlCreateUpdateTime"), ("f2.f13", "container"), ("f2.f17", "klvReportingEntityGuid"),
+        ):
+            if paths.get(k) is not None:
+                orig[name] = paths[k]
+        for k, name in (("f2.f12", "isCustomUrl"), ("f2.f14", "isDeleted"), ("f2.f15", "isEdit"), ("f2.f16", "containsKlvMetadata")):
+            if paths.get(k) is not None:
+                orig[name] = bool(paths[k])
+    elif domain_type == "LoginDomain":
+        if (lg_id := _extract_id_domain(paths, "f2.f8")):
+            orig["loginIdentifier"] = lg_id
+        for k, name in (("f2.f12", "loginTokenCreatedAt"), ("f2.f13", "loginTokenLastUpdatedAt")):
+            if paths.get(k) is not None:
+                orig[name] = paths[k]
+    elif domain_type.endswith("EntityActionDomain"):
+        for k, name in (("f2.f8", "entityCreatedAt"), ("f2.f9", "entityAction")):
+            if paths.get(k) is not None:
+                orig[name] = paths[k]
+        if (tgt := _extract_id_domain(paths, "f2.f10")):
+            orig["targetIdentifier"] = tgt
+    elif domain_type.endswith("AssociationDomain"):
+        if (as_id := _extract_id_domain(paths, "f2.f8")):
+            orig["associationIdentifier"] = as_id
+        if (ent := _extract_id_domain(paths, "f2.f9")):
+            orig["associatedEntity"] = ent
+        if rep_msgs.get("f2.f10"):
+            orig["associationList"] = [
+                {k: v for k, v in (("associationTnType", m.get("f1")), ("associationTnValue", m.get("f2"))) if v is not None}
+                for m in rep_msgs["f2.f10"]
+            ]
     else:
         orig["rawFields"] = paths
 
@@ -954,12 +1655,14 @@ def _decode_wayren_payload_bytes(payload_bytes: bytes, source_hint: str, *, asse
         }
     elif domain_type == "ShapeDomain":
         dtype_map = {0: "POLYLINE", 1: "RECTANGLE", 2: "CIRCLE", 3: "IRREGULAR"}
+        pts = (collected.get("repeated_msgs") or {}).get("f2.f14") or []
         mims_event = {
             "kind": "Shape/Area",
             "action": "AREA_RX",
             "guid": unit_uuid,
             "name": paths.get("f2.f20") or paths.get("f2.f8.f2") or real_callsign,
             "drawing_type": dtype_map.get(paths.get("f2.f12"), paths.get("f2.f12")),
+            "points_count": len(pts),
             "description": paths.get("f2.f25"),
             "sidc": paths.get("f2.f27"),
             "lat": round(lat, 6) if lat is not None else None,
@@ -967,12 +1670,14 @@ def _decode_wayren_payload_bytes(payload_bytes: bytes, source_hint: str, *, asse
             "domain": domain_type,
         }
     elif domain_type == "RouteDomain":
+        wps = (collected.get("repeated_msgs") or {}).get("f2.f10") or []
         mims_event = {
             "kind": "Route",
             "action": "ROUTE_RX",
             "guid": unit_uuid,
             "name": paths.get("f2.f8.f2") or real_callsign,
             "originator": paths.get("f2.f9.f2") or originator_callsign,
+            "points_count": len(wps),
             "domain": domain_type,
         }
     elif domain_type == "BiometricsDataDomain":
@@ -990,29 +1695,69 @@ def _decode_wayren_payload_bytes(payload_bytes: bytes, source_hint: str, *, asse
             "domain": domain_type,
         }
     elif domain_type == "RadioUnitStatusDomain":
+        nbs = (collected.get("repeated_msgs") or {}).get("f2.f11") or []
         mims_event = {
             "kind": "RadioStatus",
             "action": "RADIO_DATA",
             "guid": paths.get("f2.f8.f1") or unit_uuid,
             "name": paths.get("f2.f8.f2") or real_callsign,
             "own_ip": paths.get("f2.f9"),
+            "neighbors_count": len(nbs),
             "domain": domain_type,
         }
     elif domain_type == "JumpMasterDomain":
+        wps = (collected.get("repeated_msgs") or {}).get("f2.f22") or []
         mims_event = {
             "kind": "JumpMaster",
             "action": "JM",
             "guid": paths.get("f2.f8.f1") or unit_uuid,
             "name": paths.get("f2.f10") or real_callsign,
+            "points_count": len(wps),
+            "domain": domain_type,
+        }
+    elif domain_type == "MeasurementDomain":
+        mims_event = {
+            "kind": "Measurement",
+            "action": "MEASUREMENT",
+            "guid": paths.get("f2.f8.f1") or unit_uuid,
+            "name": paths.get("f2.f8.f2") or real_callsign,
+            "range_m": paths.get("f2.f13.f1") or paths.get("f2.f14.f1"),
+            "domain": domain_type,
+        }
+    elif domain_type == "LineOfSightDomain":
+        mims_event = {
+            "kind": "LineOfSight",
+            "action": "LINE_OF_SIGHT",
+            "guid": paths.get("f2.f8.f1") or unit_uuid,
+            "name": paths.get("f2.f8.f2") or real_callsign,
+            "range_m": paths.get("f2.f10.f1"),
+            "domain": domain_type,
+        }
+    elif domain_type == "LiveStreamDomain":
+        mims_event = {
+            "kind": "LiveStream",
+            "action": "LIVE_STREAM",
+            "guid": paths.get("f2.f8") or unit_uuid,
+            "name": paths.get("f2.f10") or real_callsign,
+            "url": paths.get("f2.f9"),
+            "domain": domain_type,
+        }
+    elif domain_type in ("MissionPlanDomain", "LoginDomain"):
+        mims_event = {
+            "kind": domain_type.replace("Domain", ""),
+            "action": domain_type,
+            "guid": unit_uuid,
+            "name": real_callsign,
             "domain": domain_type,
         }
     elif domain_type.endswith("EntityActionDomain") or domain_type.endswith("AssociationDomain"):
-        act_map = {0: "UNSPECIFIED", 1: "DELETE", 2: "LOST", 3: "DROP"}
+        act_map = {0: "DELETE", 1: "LOST", 2: "DROP"}
+        act_val = paths.get("f2.f9") if domain_type.endswith("EntityActionDomain") else None
         mims_event = {
             "kind": "Control/Action",
-            "action": act_map.get(paths.get("f2.f9"), domain_type),
-            "guid": paths.get("f2.f10.f1") or unit_uuid,
-            "name": paths.get("f2.f10.f2") or real_callsign,
+            "action": act_map.get(act_val, domain_type) if act_val is not None else domain_type,
+            "guid": paths.get("f2.f10.f1") or paths.get("f2.f8.f1") or unit_uuid,
+            "name": paths.get("f2.f10.f2") or paths.get("f2.f9.f2") or real_callsign,
             "domain": domain_type,
         }
 
@@ -1340,6 +2085,10 @@ def parse_payload(
     if tcp_file_res is not None:
         return tcp_file_res
 
+    ptt_res = _parse_virtual_ptt_rtp(raw_bytes, source_hint)
+    if ptt_res is not None:
+        return ptt_res
+
     if wayren_assembler is not None and len(raw_bytes) >= 24 and raw_bytes[:4] == b"\x80\x00\x00\x00":
         wayren_res = wayren_assembler.feed_and_parse(raw_bytes, source_hint)
         if wayren_res is not None:
@@ -1348,5 +2097,9 @@ def parse_payload(
     wayren_res = _parse_wayren_udp_packet(raw_bytes, source_hint)
     if wayren_res is not None:
         return wayren_res
+
+    proto3_res = _decode_scytalys_proto3(raw_bytes, source_hint)
+    if proto3_res is not None:
+        return proto3_res
 
     return ParseResult(fmt="raw_unknown", tracks=[], text_preview=preview)

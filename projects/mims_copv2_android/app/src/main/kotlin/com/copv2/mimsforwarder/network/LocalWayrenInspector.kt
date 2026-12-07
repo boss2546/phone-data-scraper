@@ -204,6 +204,88 @@ object LocalWayrenInspector {
     ).tracks
   }
 
+  data class WayrenMessageRecord(
+    val receiveNum: Long,
+    val channel: String,
+    val payloadBytes: ByteArray,
+    val domainHint: String,
+  )
+
+  fun discoverWayrenChannels(baseUrl: String = "http://127.0.0.1:8084"): List<String> {
+    val cleanBase = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:8084" }
+    val discovered = linkedSetOf<String>()
+    for (url in listOf(
+      "$cleanBase/api/v1/channel",
+      "http://127.0.0.1:17070/api/v1/router_channels?router_id=default",
+    )) {
+      val hit = fetchHttpBrief(url, 800)
+      if (hit.code !in 200..299 || hit.fullBody.isBlank()) continue
+      runCatching {
+        val arr = JSONArray(hit.fullBody.trim())
+        for (i in 0 until arr.length()) {
+          val item = arr.opt(i)
+          when (item) {
+            is JSONObject -> {
+              val id = item.optString("id", item.optString("oid", item.optString("channel", ""))).trim()
+              if (id.isNotEmpty()) discovered.add(id)
+            }
+            is String -> if (item.trim().isNotEmpty()) discovered.add(item.trim())
+            is Number -> discovered.add(item.toString())
+          }
+        }
+      }
+    }
+    return discovered.toList()
+  }
+
+  fun pollWayren8084Messages(
+    baseUrl: String = "http://127.0.0.1:8084",
+    channelId: String = "3883177442805791130",
+    afterReceiveNum: Long = -1L,
+  ): List<WayrenMessageRecord> {
+    val cleanBase = baseUrl.trim().trimEnd('/').ifEmpty { "http://127.0.0.1:8084" }
+    val query = if (afterReceiveNum >= 0L) {
+      "$cleanBase/api/v1/message?channel=$channelId&min_receive_num=${afterReceiveNum + 1}&limit=40"
+    } else {
+      "$cleanBase/api/v1/message?channel=$channelId&limit=25&mode=new"
+    }
+    val hit = fetchHttpBrief(query, 2000)
+    if (hit.code !in 200..299 || hit.fullBody.isBlank()) return emptyList()
+    return parseWayren8084MessageArray(hit.fullBody, channelId, afterReceiveNum)
+  }
+
+  internal fun parseWayren8084MessageArray(
+    jsonText: String,
+    channelId: String,
+    afterReceiveNum: Long = -1L,
+  ): List<WayrenMessageRecord> {
+    val arr = runCatching { JSONArray(jsonText.trim()) }.getOrNull() ?: return emptyList()
+    val items = mutableListOf<WayrenMessageRecord>()
+    for (i in 0 until arr.length()) {
+      val obj = arr.optJSONObject(i) ?: continue
+      val meta = obj.optJSONObject("metadata")
+      val rnum = meta?.optString("receive_num", "")?.toLongOrNull() ?: continue
+      if (rnum <= afterReceiveNum) continue
+      val dataArr = obj.optJSONArray("data") ?: continue
+      if (dataArr.length() == 0) continue
+      val raw = ByteArray(dataArr.length()) { idx -> (dataArr.optInt(idx) and 0xFF).toByte() }
+      val hint = extractDomainHint(raw)
+      items.add(WayrenMessageRecord(receiveNum = rnum, channel = channelId, payloadBytes = raw, domainHint = hint))
+    }
+    items.sortBy { it.receiveNum }
+    return items
+  }
+
+  private fun extractDomainHint(raw: ByteArray): String {
+    if (raw.size >= 3 && raw[0].toInt() == 0x0A) {
+      val len = raw[1].toInt() and 0xFF
+      if (len in 3..40 && 2 + len <= raw.size) {
+        return String(raw, 2, len, Charsets.UTF_8)
+      }
+    }
+    return "WayrenDomain"
+  }
+
   private data class HttpBrief(
     val code: Int,
     val server: String,

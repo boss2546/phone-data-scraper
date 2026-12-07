@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -53,6 +55,14 @@ def track_to_sse_position(track: ParsedTrack, received_at: Optional[str] = None)
         payload["headingDeg"] = track.heading_deg
     if track.accuracy_m is not None:
         payload["accuracyM"] = track.accuracy_m
+    if track.extra:
+        for k in (
+            "action", "guid", "trackIU", "tactMode", "tq", "nonRangerOriginated",
+            "missionName", "missionType", "originator", "sidc", "liveStreamUri",
+            "unitIpList", "assoc_tns", "trackAltitudeFt", "relatedImageGuids",
+        ):
+            if k in track.extra and track.extra[k] is not None:
+                payload[k] = track.extra[k]
     return payload
 
 
@@ -95,6 +105,17 @@ class ForwardStats:
     last_forwarded_at: str = ""
 
 
+def _is_local_or_private_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").strip().lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return False
+
+
 class Copv2Bridge:
     """Forwards normalized Blackbox tracks to a remote/local COPv2 Ingest endpoint."""
 
@@ -111,6 +132,7 @@ class Copv2Bridge:
         self.enabled = enabled
         self.stats = ForwardStats(last_status="ready" if enabled else "disabled")
         self._client = httpx.Client(timeout=5.0)
+        self._direct_client = httpx.Client(timeout=5.0, trust_env=False)
 
     def configure(
         self,
@@ -158,7 +180,8 @@ class Copv2Bridge:
             headers["x-api-key"] = self.api_key
 
         try:
-            res = self._client.post(self.ingest_url, json=payload, headers=headers)
+            client = self._direct_client if _is_local_or_private_url(self.ingest_url) else self._client
+            res = client.post(self.ingest_url, json=payload, headers=headers)
             res.raise_for_status()
             self.stats.forwarded_batches += 1
             self.stats.forwarded_positions += len(payload)
@@ -175,3 +198,4 @@ class Copv2Bridge:
 
     def close(self) -> None:
         self._client.close()
+        self._direct_client.close()

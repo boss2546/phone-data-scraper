@@ -27,21 +27,50 @@ data class ParseResult(
   val error: String? = null,
 )
 
+object OutboundProtocol {
+  const val AUTO = "AUTO"
+  const val UDP = "UDP"
+  const val HTTP = "HTTP"
+  const val TCP = "TCP"
+}
+
+object PayloadMode {
+  const val RAW = "RAW"
+  const val JSON = "JSON"
+  const val BOTH = "BOTH"
+}
+
+fun defaultNodeIdentifier(): String {
+  val model = runCatching { android.os.Build.MODEL }.getOrNull().orEmpty().trim()
+  return if (model.isNotEmpty()) model.replace(' ', '-') else "ANDROID-NODE"
+}
+
 data class ForwarderConfig(
-  val ingestUrl: String = DEFAULT_INGEST_URL,
+  val outboundTarget: String = "",
+  val outboundProtocol: String = OutboundProtocol.UDP,
+  val payloadMode: String = PayloadMode.RAW,
   val apiKey: String = "",
   val missionId: String = "",
-  val fallbackDeviceId: String = "SM-G766B",
+  val fallbackDeviceId: String = defaultNodeIdentifier(),
+  val inboundUdpPorts: String = DEFAULT_UDP_PORTS,
+  val inboundMulticastGroups: String = DEFAULT_MULTICAST_GROUPS,
+  val inboundHttpPort: Int = DEFAULT_HTTP_INBOUND_PORT,
+  val enableLocalWayren8084: Boolean = true,
+  val localWayrenBaseUrl: String = DEFAULT_WAYREN_BASE_URL,
+  val wayrenChannelIds: String = "",
   val wayrenPollUrl: String = "",
-  val enableScreenReader: Boolean = true,
+  val downlinkPollUrl: String = "",
+  val localRelayTarget: String = DEFAULT_LOCAL_RELAY_TARGET,
+  val enableLocalRelay: Boolean = true,
+  val enableScreenReader: Boolean = false,
   val enableFileWatcher: Boolean = true,
 ) {
   companion object {
-    const val DEFAULT_INGEST_URL = "http://192.168.99.1:8097/api/blackbox/ingest"
-    const val USB_ADB_URL = "http://127.0.0.1:8097/api/blackbox/ingest"
-    const val MAC_WIFI_URL = "http://192.168.1.157:8097/api/blackbox/ingest"
-    const val MAC_HOTSPOT_URL = "http://192.168.168.74:8097/api/blackbox/ingest"
-    const val COPV2_LOCAL_URL = "http://192.168.1.157:8096/api/v1/tracking/positions"
+    const val DEFAULT_UDP_PORTS = "14005,14000,43210,43211,6969"
+    const val DEFAULT_MULTICAST_GROUPS = "225.10.67.39,239.255.225.150,239.255.225.160,239.2.3.1"
+    const val DEFAULT_HTTP_INBOUND_PORT = 8099
+    const val DEFAULT_WAYREN_BASE_URL = "http://127.0.0.1:8084"
+    const val DEFAULT_LOCAL_RELAY_TARGET = "127.0.0.1:14000"
   }
 }
 
@@ -66,6 +95,10 @@ data class ForwarderUiSnapshot(
   val restTracksTotal: Long = 0,
   val httpSuccessCount: Long = 0,
   val httpErrorCount: Long = 0,
+  val txRawCount: Long = 0,
+  val txJsonCount: Long = 0,
+  val downlinkRxCount: Long = 0,
+  val lastRawPreview: String = "",
   val lastHttpStatus: String = "รอคำสั่งปฏิบัติงาน",
   val lastForwardedAt: String = "-",
   val diagnosticSummary: String = "",
