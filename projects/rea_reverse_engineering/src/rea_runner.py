@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 REA Runner — Python Automation & Analysis Wrapper for REA (Reverse Engineer Anything)
-Powered by https://github.com/morluto/rea (rea-agents v6.4.0+)
+Powered by https://github.com/morluto/rea (rea-agents v7.0.0+)
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,69 @@ CONFIG_PATH = MODULE_DIR / "config" / "config.json"
 RESULTS_DIR = MODULE_DIR / "data" / "results"
 SAMPLES_DIR = MODULE_DIR / "data" / "samples"
 LOCAL_REA_BIN = MODULE_DIR / "node_modules" / ".bin" / "rea"
-NODE24_PATH = "/Users/meuu/.nvm/versions/node/v24.16.0/bin"
+
+
+def _parse_semver(name: str) -> Optional[Tuple[int, int, int]]:
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", name.strip())
+    if not match:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+def _is_rea7_compatible(ver: Tuple[int, int, int]) -> bool:
+    major, minor, patch = ver
+    return (
+        (major == 26 and (minor, patch) >= (12, 1))
+        or (major > 26)
+        or (major == 24 and (minor, patch) >= (22, 1))
+        or (major == 22 and (minor, patch) >= (23, 4))
+    )
+
+
+def _find_preferred_node_bin() -> Optional[str]:
+    """Find the highest compatible NVM Node.js bin directory for REA v7+."""
+    nvm_dir = Path.home() / ".nvm" / "versions" / "node"
+    if not nvm_dir.is_dir():
+        return None
+
+    candidates: List[Tuple[Tuple[int, int, int], Path]] = []
+    for entry in nvm_dir.iterdir():
+        if not entry.is_dir():
+            continue
+        ver = _parse_semver(entry.name)
+        bin_dir = entry / "bin"
+        if ver and (bin_dir / "node").is_file():
+            candidates.append((ver, bin_dir))
+
+    if not candidates:
+        return None
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    for ver, bin_dir in candidates:
+        if _is_rea7_compatible(ver):
+            return str(bin_dir)
+    return str(candidates[0][1])
+
+
+def _build_node_env() -> Dict[str, str]:
+    env = os.environ.copy()
+    preferred_bin = _find_preferred_node_bin()
+    if preferred_bin:
+        current_path = env.get("PATH", "")
+        parts = current_path.split(os.pathsep) if current_path else []
+        if preferred_bin not in parts:
+            env["PATH"] = f"{preferred_bin}{os.pathsep}{current_path}" if current_path else preferred_bin
+    return env
+
+
+def _resolve_rea_bin(env: Dict[str, str]) -> Tuple[List[str], str]:
+    """Resolve REA executable prioritizing global v7+ binary, then local, then npx."""
+    global_rea = shutil.which("rea", path=env.get("PATH", ""))
+    if global_rea:
+        return [global_rea], "🚀 โหมด Global REA Binary"
+    if LOCAL_REA_BIN.exists():
+        return [str(LOCAL_REA_BIN)], "🚀 โหมด Local REA Binary"
+    return ["npx", "-y", "rea-agents"], "🌐 โหมด Cloud NPX"
 
 
 class ReaRunner:
@@ -37,40 +100,38 @@ class ReaRunner:
             except Exception:
                 pass
         return {
-            "rea_cli_runner": "local rea binary",
+            "rea_cli_runner": "global/local rea binary",
             "default_format": "json"
         }
 
     @staticmethod
     def check_environment() -> Tuple[bool, str]:
         """Check if Node.js and npx/rea are installed in the system."""
-        node_path = shutil.which("node")
-        npx_path = shutil.which("npx")
+        env = _build_node_env()
+        node_path = shutil.which("node", path=env.get("PATH", ""))
 
-        if not node_path and not Path(NODE24_PATH).exists():
-            return False, "❌ ไม่พบ Node.js หรือ npx ในระบบ กรุณาติดตั้ง Node.js (v18+) ก่อนใช้งาน"
+        if not node_path:
+            return False, "❌ ไม่พบ Node.js หรือ npx ในระบบ กรุณาติดตั้ง Node.js (v22.23.4+/v24.22.1+) ก่อนใช้งาน"
 
         try:
-            env = os.environ.copy()
-            if Path(NODE24_PATH).exists():
-                env["PATH"] = f"{NODE24_PATH}:{env.get('PATH', '')}"
-            node_ver = subprocess.check_output(["node", "-v"], text=True, env=env).strip()
-            mode_str = "🚀 โหมด High-Performance Local Binary" if LOCAL_REA_BIN.exists() else "🌐 โหมด Cloud NPX"
-            return True, f"✅ สิ่งแวดล้อมพร้อมใช้งาน (Node.js: {node_ver}) [{mode_str}]"
+            node_ver = subprocess.check_output([node_path, "-v"], text=True, env=env).strip()
+            cmd_prefix, mode_str = _resolve_rea_bin(env)
+            rea_ver = ""
+            if cmd_prefix[0] != "npx":
+                try:
+                    rea_ver = " / rea " + subprocess.check_output([cmd_prefix[0], "--version"], text=True, env=env).strip()
+                except Exception:
+                    rea_ver = ""
+            return True, f"✅ สิ่งแวดล้อมพร้อมใช้งาน (Node.js: {node_ver}{rea_ver}) [{mode_str}]"
         except Exception as e:
             return False, f"⚠️ เกิดข้อผิดพลาดขณะตรวจสอบ Node.js: {e}"
 
     def execute_rea(self, sub_command: str, args: Optional[List[str]] = None, output_format: str = "json", timeout: int = 45) -> Dict[str, Any]:
-        """Execute a REA command via local binary or npx with Node 24 optimization."""
+        """Execute a REA command via global binary, local binary, or npx."""
         args = args or []
-        env = os.environ.copy()
-        if Path(NODE24_PATH).exists():
-            env["PATH"] = f"{NODE24_PATH}:{env.get('PATH', '')}"
-
-        if LOCAL_REA_BIN.exists():
-            cmd = [str(LOCAL_REA_BIN), sub_command] + args
-        else:
-            cmd = ["npx", "-y", "rea-agents", sub_command] + args
+        env = _build_node_env()
+        cmd_prefix, _ = _resolve_rea_bin(env)
+        cmd = [*cmd_prefix, sub_command, *args]
 
         if output_format and "--format" not in args:
             cmd.extend(["--format", output_format])
