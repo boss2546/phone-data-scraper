@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Pre-commit guardrails for แซนบล็อกดึงข้อมูล.
+
+Protects against:
+1. Direct commits to `main` or `master`.
+2. Staging files larger than the configured threshold (default 50 MB).
+3. Staging sensitive files or newly added secret tokens/private keys.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+PROTECTED_BRANCHES = {"main", "master"}
+DEFAULT_MAX_FILE_SIZE_MB = 50.0
+
+ENV_ALLOWLIST = {".env.example", ".env.sample", ".env.template"}
+SENSITIVE_NAME_PATTERNS = (
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.keystore",
+    "*.jks",
+    "id_rsa",
+    "id_ed25519",
+    "accs.txt",
+)
+
+SK_RULE_EXEMPT_FILES = {
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".clinerules",
+    ".windsurfrules",
+}
+SK_RULE_EXEMPT_PREFIX = ".agents/skills/"
+
+SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "Private Key Header",
+        re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"),
+    ),
+    (
+        "GitHub Personal Access Token",
+        re.compile(r"\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})\b"),
+    ),
+    (
+        "AWS Access Key ID",
+        re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    ),
+    (
+        "Google API Key",
+        re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b"),
+    ),
+    (
+        "Slack Token",
+        re.compile(r"\bxox[baprs]-[0-9A-Za-z\-]{10,}\b"),
+    ),
+    (
+        "Generic sk- Secret Key",
+        re.compile(r"\bsk-[A-Za-z0-9\-_]{20,}\b"),
+    ),
+]
+
+
+def _run_git(args: list[str], *, binary: bool = False) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=not binary,
+        check=False,
+    )
+
+
+def _check_protected_branch() -> list[str]:
+    """Block direct commits on main/master unless ALLOW_MAIN_COMMIT=1."""
+    if os.environ.get("ALLOW_MAIN_COMMIT") == "1":
+        return []
+
+    res = _run_git(["symbolic-ref", "--short", "HEAD"])
+    if res.returncode != 0:
+        # Detached HEAD: allow without blocking
+        return []
+
+    branch = res.stdout.strip()
+    if branch in PROTECTED_BRANCHES:
+        return [
+            f"🚫 ห้าม commit ลง branch `{branch}` โดยตรงนะคะบอส!",
+            "   💡 แนะนำให้แตก branch ใหม่ก่อน: git checkout -b feature/<ชื่อฟีเจอร์>",
+            "   ⚙️  หากจำเป็นต้อง commit จริงๆ ให้รัน: ALLOW_MAIN_COMMIT=1 git commit ...",
+        ]
+    return []
+
+
+def _get_staged_files() -> list[str]:
+    """Return NUL-delimited staged paths (Added, Copied, Modified, Renamed)."""
+    res = _run_git(
+        ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
+        binary=True,
+    )
+    if res.returncode != 0:
+        return []
+    raw_items = res.stdout.split(b"\x00")
+    return [item.decode("utf-8", errors="replace") for item in raw_items if item]
+
+
+def _get_max_file_size_bytes() -> tuple[float, int]:
+    raw = os.environ.get("GIT_MAX_FILE_SIZE_MB", "").strip()
+    if raw:
+        try:
+            mb = float(raw)
+            if mb > 0:
+                return mb, int(mb * 1024 * 1024)
+        except ValueError:
+            pass
+    return DEFAULT_MAX_FILE_SIZE_MB, int(DEFAULT_MAX_FILE_SIZE_MB * 1024 * 1024)
+
+
+def _check_large_files(staged_files: list[str]) -> list[str]:
+    """Block staged blobs larger than GIT_MAX_FILE_SIZE_MB (default 50 MB)."""
+    max_mb, max_bytes = _get_max_file_size_bytes()
+    oversized: list[tuple[str, float]] = []
+
+    for path in staged_files:
+        res = _run_git(["cat-file", "-s", f":{path}"])
+        if res.returncode != 0:
+            continue
+        try:
+            size_bytes = int(res.stdout.strip())
+        except ValueError:
+            continue
+        if size_bytes > max_bytes:
+            oversized.append((path, size_bytes / (1024 * 1024)))
+
+    if not oversized:
+        return []
+
+    lines = [
+        f"📦 พบไฟล์ขนาดใหญ่เกิน {max_mb:g} MB ที่ถูก stage ไว้ (กัน repo บวม):",
+    ]
+    for path, size_mb in oversized:
+        lines.append(f"   - {path} ({size_mb:.2f} MB)")
+    lines.append("   💡 แนะนำให้เพิ่มไฟล์เหล่านี้ใน .gitignore หรือใช้ `git restore --staged <file>`")
+    lines.append(f"   ⚙️  หากต้องการปรับเพดานชั่วคราว: GIT_MAX_FILE_SIZE_MB=100 git commit ...")
+    return lines
+
+
+def _is_sensitive_filename(path: str) -> bool:
+    name = Path(path).name
+    if name in ENV_ALLOWLIST:
+        return False
+    return any(fnmatch.fnmatch(name, pattern) for pattern in SENSITIVE_NAME_PATTERNS)
+
+
+def _is_sk_exempt(path: str) -> bool:
+    normalized = path.replace("\\", "/")
+    return normalized in SK_RULE_EXEMPT_FILES or normalized.startswith(SK_RULE_EXEMPT_PREFIX)
+
+
+def _check_secrets(staged_files: list[str]) -> list[str]:
+    """Block sensitive filenames and newly added secret tokens/private keys."""
+    if os.environ.get("ALLOW_SECRET_COMMIT") == "1":
+        return []
+
+    flagged_files: list[str] = []
+    flagged_tokens: list[tuple[str, str]] = []
+
+    for path in staged_files:
+        if _is_sensitive_filename(path):
+            flagged_files.append(path)
+            continue
+
+        res = _run_git(
+            ["diff", "--cached", "--unified=0", "--diff-filter=ACMR", "--", path],
+            binary=True,
+        )
+        if res.returncode != 0 or not res.stdout:
+            continue
+
+        diff_text = res.stdout.decode("utf-8", errors="replace")
+        if diff_text.startswith("Binary files ") or "\nBinary files " in diff_text:
+            continue
+
+        sk_exempt = _is_sk_exempt(path)
+        seen_rules: set[str] = set()
+
+        for line in diff_text.splitlines():
+            if not line.startswith("+") or line.startswith("+++"):
+                continue
+            added_content = line[1:]
+            for rule_label, pattern in SECRET_PATTERNS:
+                if rule_label == "Generic sk- Secret Key" and sk_exempt:
+                    continue
+                if rule_label in seen_rules:
+                    continue
+                if pattern.search(added_content):
+                    seen_rules.add(rule_label)
+                    flagged_tokens.append((path, rule_label))
+
+    errors: list[str] = []
+    if flagged_files:
+        errors.append("🔐 พบไฟล์ข้อมูลอ่อนไหว/คีย์ลับที่ห้าม commit เข้า Git:")
+        for path in flagged_files:
+            errors.append(f"   - {path}")
+
+    if flagged_tokens:
+        errors.append("🔑 ตรวจพบข้อความที่มีรูปแบบคล้าย Secret/Token/Private Key ในโค้ดที่เพิ่มใหม่:")
+        for path, rule_label in flagged_tokens:
+            errors.append(f"   - {path} -> [{rule_label}]")
+
+    if errors:
+        errors.append("   💡 กรุณานำไฟล์หรือคีย์ลับออกก่อน commit (เช่น ย้ายไปไว้ใน .env ที่ถูก ignore)")
+        errors.append("   ⚙️  หากเป็นค่าทดสอบ/ตัวอย่างที่มั่นใจว่าปลอดภัย: ALLOW_SECRET_COMMIT=1 git commit ...")
+
+    return errors
+
+
+def main() -> int:
+    staged_files = _get_staged_files()
+    issues: list[str] = []
+
+    issues.extend(_check_protected_branch())
+    if staged_files:
+        issues.extend(_check_large_files(staged_files))
+        issues.extend(_check_secrets(staged_files))
+
+    if issues:
+        print("\n" + "=" * 68, file=sys.stderr)
+        print("🛡️  Git Pre-Commit Guardrail (แซนบล็อกดึงข้อมูล)", file=sys.stderr)
+        print("=" * 68, file=sys.stderr)
+        for line in issues:
+            print(line, file=sys.stderr)
+        print("=" * 68 + "\n", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

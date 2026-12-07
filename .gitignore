@@ -49,3 +49,27 @@ _archive_legacy/
 _to_delete/
 accs.txt
 
+# Secrets, Keys & Environment Files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+
+# Sensitive Captured Payloads & Cookies
+projects/form_api_interceptor/data/captures/
+projects/*/data/cookies/
+
+# Heavy Archives, Mobile Binaries & Vendor Document Bundles
+*.tar.gz
+*.tgz
+*.apk
+*.aab
+*.ipa
+projects/blackbox_to_copv2/data/ข้อมูลจากผู้พัฒนา/
+
